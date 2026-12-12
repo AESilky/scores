@@ -1,7 +1,7 @@
 /**
  * scores User Interface - On the display.
  *
- * Copyright 2023-24 AESilky
+ * Copyright 2023-26-24 AESilky
  * SPDX-License-Identifier: MIT License
  *
 */

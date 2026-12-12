@@ -2,7 +2,7 @@
  * Scores Configuration functionaly
  * Read/Write Handlers for file and command processing operations.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  */
 
@@ -13,7 +13,7 @@
 #include "board.h"
 #include "util/util.h"
 
-#include "pico/platform.h"
+#include "pico.h"
 
 #include <stdio.h>
 #include <stdlib.h>

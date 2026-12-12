@@ -2,7 +2,7 @@
  * Time of day display on the panel.
  *
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  *
 */

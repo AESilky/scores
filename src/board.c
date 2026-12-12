@@ -1,7 +1,7 @@
 /**
  * Scores Board Initialization and General Functions.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  *
  * This sets up the Pico for use for scores.

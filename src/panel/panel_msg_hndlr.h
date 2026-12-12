@@ -1,7 +1,7 @@
 /**
  * Scoreboard Panel Message Handlers.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  *
 */

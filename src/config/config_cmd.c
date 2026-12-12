@@ -1,7 +1,7 @@
 /**
  * Scores Configuration Command functionaly
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  */
 #include "pico/stdio.h"

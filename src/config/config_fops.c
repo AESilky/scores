@@ -4,7 +4,7 @@
  * This is intended for use by the `config` functionality, rather than as a
  * general interface. It provides the disk (SD) operations.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  *
  */

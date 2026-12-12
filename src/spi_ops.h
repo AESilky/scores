@@ -12,7 +12,7 @@
  * These functions allow the SPIs
  * to be read/writen in a coordinated way.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  *
 */
