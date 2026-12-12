@@ -165,7 +165,7 @@ static int _whats_pressed(uint sw_val) {
 
 /**
  * Called from `cmt_sleep_ms` to read the bank again. This is done
- * until we get SW_READ_REPEAT_COUNT consistant switch number readings.
+ * until we get SW_READ_REPEAT_COUNT consistent switch number readings.
  * Note that the readings are the 'switch number' not the specific
  * ADC value.
  *
@@ -188,7 +188,7 @@ void _read_bank_delayed(void* user_data) {
         // We need to read again...
         if (--_sw_bank_read_failsafe[bank_index] <= 0) {
             // We couldn't get consistant read values. Print a warning and give up.
-            warn_printf(true, "Read switch Bank%d failed to get consistant values.\n", bank);
+            warn_printf(true, "Read switch Bank%d failed to get consistent values.\n", bank);
             _sw_bank_readinprogress[bank_index] = false;
             return;
         }
@@ -207,7 +207,7 @@ void _read_bank_delayed(void* user_data) {
         return;
     }
     //
-    // We got consistant switch numbers from the required number of reads. Process the switch states.
+    // We got consistent switch numbers from the required number of reads. Process the switch states.
     sw = _sw_bank_readings[bank_index][0];
     bool changes[SW_COUNT];
     switch_action_data_t presses[SW_COUNT];
@@ -260,7 +260,7 @@ void _read_bank_delayed(void* user_data) {
 
 static void _read_bank(switch_bank_t bank) {
     // Start reading the state of the switches for the bank
-    // (do this until we get the same switch number consistantly)
+    // (do this until we get the same switch number consistently)
     int bank_index = bank + SW_BANK_INDEX_OFFSET;
     _sw_bank_readinprogress[bank_index] = true;
     _sw_bank_read_index[bank_index] = 0; // Start at reading 0

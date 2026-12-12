@@ -101,7 +101,7 @@ extern "C" {
 #define PANEL_DIGIT_ON           1
 
 #define PANEL_PIO_GPIO_BASE     PANEL_DIGIT_SEG_P_GPIO
-#define PANEL_PIO_GPIO_COUNT   15
+#define PANEL_PIO_GPIO_COUNT    15
 
 // Other GPIO
 #define IR_A_GPIO               27          // DP-32
@@ -113,10 +113,10 @@ extern "C" {
 #define SW_BANK2_GPIO           28          // Boards are set up to use IR or Switch Banks
 #define SW_BANK2_ADC            2           // Switch banks are read using the ADC
 
-#define IRQ_INPUT_SW            IR_B_GPIO    // DP-33 - Shared with IR-B
+#define IRQ_INPUT_SW            IR_B_GPIO   // DP-33 - Shared with IR-B
 
 // User Input Switch support
-#define USER_SW_OPEN             1      // Switch is connected to GND
+#define USER_SW_OPEN             1          // Switch is connected to GND
 #define USER_SW_CLOSED           0
 
 // Buzzer/Tone support

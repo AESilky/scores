@@ -4,7 +4,7 @@
  *
  * Provides graphics primatives and operations. It is independent of the display.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  *
  * SPDX-License-Identifier: MIT
  */

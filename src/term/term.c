@@ -10,7 +10,7 @@
  * @see https://www.puttygen.com/download-putty#Download_PuTTY_for_Mac_and_Installation_Guide (Mac)
  * @see https://www.puttygen.com/download-putty#Download_PuTTY_on_Linux_and_Installation_Guide (Linux)
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  *
  * SPDX-License-Identifier: MIT
  */

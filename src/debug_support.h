@@ -1,7 +1,7 @@
 /**
  * scores Debugging flags and utilities.
  *
- * Copyright 2023 AESilky
+ * Copyright 2023-26 AESilky
  * SPDX-License-Identifier: MIT License
  */
 #ifndef _MKDEBUG_H_

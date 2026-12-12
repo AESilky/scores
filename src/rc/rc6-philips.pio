@@ -1,7 +1,7 @@
 ;
 ; PIO for receiving RC-6 (Philips) Mode-0 IR Remote codes.
 ;
-; Copyright 2023-24 AESilky
+; Copyright 2023-26-24 AESilky
 ; SPDX-License-Identifier: MIT License
 ;
 .program rc6_philips_rx

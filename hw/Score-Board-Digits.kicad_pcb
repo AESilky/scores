@@ -11332,7 +11332,7 @@
   (gr_text "Scoreboard - Digits V1.0" (at 195.61 167.075) (layer "B.SilkS") (tstamp 4db9ab24-6518-496d-942e-95dc42cfba7f)
     (effects (font (size 1.524 1.524) (thickness 0.2032)) (justify left bottom mirror))
   )
-  (gr_text "Copyright 2023 AESilky" (at 173.385 167.075) (layer "F.SilkS") (tstamp 3bbdfb22-9d31-48ea-b5d1-02d2e5e8b10b)
+  (gr_text "Copyright 2023-26 AESilky" (at 173.385 167.075) (layer "F.SilkS") (tstamp 3bbdfb22-9d31-48ea-b5d1-02d2e5e8b10b)
     (effects (font (size 1 1) (thickness 0.15)) (justify left bottom))
   )
   (dimension (type aligned) (layer "Dwgs.User") (tstamp 015418d8-2a12-4bb4-963e-ee7e8dfe9587)

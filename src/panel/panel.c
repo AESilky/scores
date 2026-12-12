@@ -51,7 +51,7 @@
  * This module takes care of the physical display panel. The logic/decision
  * of what to put on the display is not in this module.
  *
- * Copyright 2023-24 AESilky
+ * Copyright 2023-26-24 AESilky
  * SPDX-License-Identifier: MIT License
  *
 */
