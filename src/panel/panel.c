@@ -2,11 +2,11 @@
  * Scoreboard Panel functionality.
  *
  * There are two types of panel, NUMERIC and LINEAR.
- * 
+ *
  * The NUMERIC panel has 3 pairs of 7 segment displays arranged as:
  * 1. Team A
  * 2. Team B
- * 3. Period/Time (C digits)
+ * 3. Period/Time/Other (C digits)
  *
  * It also has 4 indicator LEDs under each of the team scores. These
  * are driven using a 7th digit enable with the segment enables as:
@@ -19,20 +19,20 @@
  * - Team B, Indicator 3 = Segment G
  * - Team B, Indicator 4 = Segment P
  *
- * The LINEAR panel has two columns of 24 'dots', one for team A and
- * one for team B. There is an additional row of 8 dots that can be
+ * The LINEAR panel has two columns of 24 'dots', one for Team A and
+ * one for Team B. There is an additional row of 8 dots that can be
  * used to show the number of games won, or whatever.
- * 
+ *
  * The columns use:
- * - Team A  1-8  = A01 Segment P - A
- * - Team A  9-16 = A10 Segment P - A
+ * - Team A  1-8  = A10 Segment P - A
+ * - Team A  9-16 = A01 Segment P - A
  * - Team A 15-24 = C10 Segment P - A
- * - Team B  1-8  = B01 Segment P - A
- * - Team B  9-16 = B10 Segment P - A
+ * - Team B  1-8  = B10 Segment P - A
+ * - Team B  9-16 = B01 Segment P - A
  * - Team B 15-24 = C01 Segment P - A
- * The row uses:
+ * The 8 dots row uses:
  * - Left to Right = Indicator Segment A - P
- * 
+ *
  * The display is multiplexed, so the segments for a digit and the
  * digit enable need to be written to the GPIO together. More than
  * one digit enable should not be on at the same time or the segment
@@ -64,7 +64,7 @@
 
 #include "panel/segments7/segments7.h"
 
-#include "hardware/dma.h" //The hardware DMA library
+#include "hardware/dma.h" //DMA is used to move the digit&segment enables to the PIO
 #include "hardware/pio.h"
 #include "hardware/irq.h"
 #include "hardware/pwm.h"
@@ -117,15 +117,16 @@ static volatile panel_digit_enable_t _slow_blink_digit_ctrl; // Bit for each dig
 #define BLINK_SLOW_LOAD 595 // 1/2 second (595 * 0.840ms)
 #define REPETITIVE_LOAD  25 // For 21ms repetitive message
 
-static int _repetitive_count;
-static int _fast_blink_count;
-static int _slow_blink_count;
+static volatile int _repetitive_count;
+static volatile int _fast_blink_count;
+static volatile int _slow_blink_count;
 
-#define DIGITS_COUNT 8
+#define DIGITS_COUNT 8  // 6 digits, the indicators (1 digit worth), and a blank (failsafe)
 
 #define INDICATOR_A_MASK 0xF0
 #define INDICATOR_B_MASK 0x0F
 #define INDICATOR_A_SHIFT 4
+#define INDICATOR_B_SHIFT 0
 
 /**
  * @brief Array of digit segment enable values.
@@ -139,27 +140,27 @@ static int _slow_blink_count;
  * 5 = C1
  * 6 = IND
  */
-volatile digsegs_t _digits_segments[DIGITS_COUNT];
-volatile bool _segments_changed;
+static volatile digsegs_t _digits_segments[DIGITS_COUNT];
+static volatile bool _segments_changed;
 
-#define DIGITS_CTRL_BUF_SIZE DIGITS_COUNT //The size of the value+enable bytes for the 6 digits, indicators, and a blank
-
-volatile uint16_t _digits_ctrl_buf[DIGITS_CTRL_BUF_SIZE] __attribute__ ((aligned(16)));
+static volatile uint16_t _digits_ctrl_buf[DIGITS_COUNT] __attribute__ ((aligned(16)));
 #define DCB_SEGS_MASK 0x00FF
 #define DCB_DE_MASK 0xFF00
-int _dma_channel_panel;     //The DMA channel to drive the panel
-int _dma_channel_control;   //The DMA channel that reloads the panel channel
-uint32_t _tran_count;       //The DMA transaction count
+static int _dma_channel_panel;     //The DMA channel to drive the panel
+static int _dma_channel_control;   //The DMA channel that reloads the panel channel
+static uint32_t _tran_count;       //The DMA transaction count
 
-PIO _pio_panel;             // The PIO to use for the panel
+static PIO _pio_panel;             // The PIO to use for the panel
 
 /**
  * @brief Interrupt handler for our control DMA channel interrupt
  * @ingroup panel
  *
- * This interrupt occurs every 0.84ms (105us * 8) and is used to
- * post a recurring message every 21ms (scan-end * 25) and to blink
- * the display digits.
+ * This interrupt occurs every 0.84ms (105us * 8) at the end of one
+ * scan of the panel. It is when new values are moved into the memory
+ * buffer if any have changed and it is also used to post a recurring
+ * message every 21ms (scan-end * 25) and to blink the display digits if
+ * the blink flags are set.
  *
  */
 void _on_dma_irq() {
@@ -236,10 +237,8 @@ static digsegs_t _segments_for_digit(panel_digit_enable_t digit) {
                 segs = _digits_segments[i];
                 break;
             }
-            segs = segs << 1;
         }
     }
-
     return (segs);
 }
 
@@ -251,86 +250,95 @@ void panel_blank() {
     _digits_segments[PANEL_DIGIT_C10] = 0x00;
     _digits_segments[PANEL_DIGIT_C1] = 0x00;
     _digits_segments[PANEL_INDICATORS] = 0x00;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_A10_set(digsegs_t segments) {
     _digits_segments[PANEL_DIGIT_A10] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_A1_set(digsegs_t segments) {
     _digits_segments[PANEL_DIGIT_A1] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_A_set(digsegs_t segments[]) {
     _digits_segments[PANEL_DIGIT_A10] = segments[0];
     _digits_segments[PANEL_DIGIT_A1] = segments[1];
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_B10_set(digsegs_t segments) {
     _digits_segments[PANEL_DIGIT_B10] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_B1_set(digsegs_t segments) {
     _digits_segments[PANEL_DIGIT_B1] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_B_set(digsegs_t segments[]) {
     _digits_segments[PANEL_DIGIT_B10] = segments[0];
     _digits_segments[PANEL_DIGIT_B1] = segments[1];
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_C10_set(digsegs_t segments) {
     _digits_segments[PANEL_DIGIT_C10] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_C1_set(digsegs_t segments) {
     _digits_segments[PANEL_DIGIT_C1] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_C_set(digsegs_t segments[]) {
     _digits_segments[PANEL_DIGIT_C10] = segments[0];
     _digits_segments[PANEL_DIGIT_C1] = segments[1];
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_IND_set(digsegs_t segments) {
     _digits_segments[PANEL_INDICATORS] = segments;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_INDA_set(panel_indicator_enable_t indicators) {
     digsegs_t indb = _digits_segments[PANEL_INDICATORS] & INDICATOR_B_MASK;
     _digits_segments[PANEL_INDICATORS] = ((indicators < INDICATOR_A_SHIFT) & INDICATOR_A_MASK) | indb;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_INDB_set(panel_indicator_enable_t indicators) {
     digsegs_t inda = _digits_segments[PANEL_INDICATORS] & INDICATOR_A_MASK;
     _digits_segments[PANEL_INDICATORS] = (indicators & INDICATOR_A_MASK) | inda;
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_LinearA_set(linedots_t dots) {
-    _digits_segments[PANEL_DIGIT_A1]  = (digsegs_t)((dots & LINEAR_01TO08_MASK) >> LINEAR_01TO08_SHIFT);
-    _digits_segments[PANEL_DIGIT_A10] = (digsegs_t)((dots & LINEAR_09TO16_MASK) >> LINEAR_09TO16_SHIFT);
+    _digits_segments[PANEL_DIGIT_A10]  = (digsegs_t)((dots & LINEAR_01TO08_MASK) >> LINEAR_01TO08_SHIFT);
+    _digits_segments[PANEL_DIGIT_A1] = (digsegs_t)((dots & LINEAR_09TO16_MASK) >> LINEAR_09TO16_SHIFT);
     _digits_segments[PANEL_DIGIT_C10] = (digsegs_t)((dots & LINEAR_17TO24_MASK) >> LINEAR_17TO24_SHIFT);
-    _segments_changed = true;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_LinearB_set(linedots_t dots) {
-    _digits_segments[PANEL_DIGIT_A1]  = (digsegs_t)((dots & LINEAR_01TO08_MASK) >> LINEAR_01TO08_SHIFT);
-    _digits_segments[PANEL_DIGIT_A10] = (digsegs_t)((dots & LINEAR_09TO16_MASK) >> LINEAR_09TO16_SHIFT);
-    _digits_segments[PANEL_DIGIT_C10] = (digsegs_t)((dots & LINEAR_17TO24_MASK) >> LINEAR_17TO24_SHIFT);
-    _segments_changed = true;
+    _digits_segments[PANEL_DIGIT_B10]  = (digsegs_t)((dots & LINEAR_01TO08_MASK) >> LINEAR_01TO08_SHIFT);
+    _digits_segments[PANEL_DIGIT_B1] = (digsegs_t)((dots & LINEAR_09TO16_MASK) >> LINEAR_09TO16_SHIFT);
+    _digits_segments[PANEL_DIGIT_C1] = (digsegs_t)((dots & LINEAR_17TO24_MASK) >> LINEAR_17TO24_SHIFT);
+    _segments_changed = true; // If this method is called, we assume the value has changed.
+}
+
+void panel_LinearDots_set(uint8_t numdots) {
+    digsegs_t dotsegs = 0;
+    for (int i = 0; i < (numdots <= 8 ? numdots : 8); i++) {
+        dotsegs = (dotsegs << i) | 1u;
+    }
+    _digits_segments[PANEL_INDICATORS] = dotsegs;
+    _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_digit_blink_fast_add(panel_digit_t digit) {
@@ -353,7 +361,7 @@ linedots_t panel_linedots_for_value(uint8_t value) {
     linedots_t dots = 0;
     value = (value <= 24 ? value : 24);
     for (int i=0; i < value; i++) {
-        // Shift the current value to the right and set bit 0;
+        // Shift the current value to the left and set bit 0;
         dots <<= 1;
         dots |= 0x000001;
     }
@@ -375,7 +383,7 @@ void panel_module_init(panel_type_t panel_type) {
     _panel_type = panel_type;
 
     for (int i = 0; i < DIGITS_COUNT; i++) {
-        _digits_segments[i] = 0xFF;
+        _digits_segments[i] = 0x00;
     }
     _segments_changed = true;
     _fast_blink_enable = false;
@@ -387,7 +395,7 @@ void panel_module_init(panel_type_t panel_type) {
     _repetitive_count = REPETITIVE_LOAD;
 
     _pio_panel = PIO_PANEL_DRIVE_BLOCK;
-    _tran_count = DIGITS_CTRL_BUF_SIZE;
+    _tran_count = DIGITS_COUNT;
 
     // Create the PIO program. This simply reads a word from the fifo and outputs 15 bits to the GPIO.
     //
@@ -415,16 +423,14 @@ void panel_module_init(panel_type_t panel_type) {
     sm_config_set_out_shift(&c, true, true, PANEL_PIO_GPIO_COUNT);
     pio_sm_init(_pio_panel, PIO_PANEL_DRIVE_SM, offset, &c);
 
-    // Initialize the digits control buffer with alternating segments on and stepping through the enables
+    // Initialize the digits control buffer with no segments on and stepping through the enables
     uint8_t segs = 0;
-    for (int i = 0; i < DIGITS_CTRL_BUF_SIZE; i++) {
-        // if (i % 2 == 0) {segs = 0x6E;} else {segs = 0x61;}
-        if (i % 2 == 0) {segs = 0xFF;} else {segs = 0xFF;}
-        uint16_t de = (1 << i);
-        uint16_t v = (de << 8) + segs; // Store the digit enable and segments
+    for (int i = 0; i < DIGITS_COUNT; i++) {
+        uint16_t de = (1u << i);
+        uint16_t v = (de << 8) | segs; // Store the digit enable and segments
         _digits_ctrl_buf[i] = v;
     }
-    _digits_ctrl_buf[DIGITS_CTRL_BUF_SIZE - 1] = 0x0000; // Zero out the last word for the safety-fill
+    _digits_ctrl_buf[DIGITS_COUNT - 1] = 0x0000; // Zero out the last word for the safety-fill
 
     _dma_channel_panel = dma_claim_unused_channel(true);
     _dma_channel_control = dma_claim_unused_channel(true);
@@ -458,7 +464,7 @@ void panel_module_init(panel_type_t panel_type) {
     dma_channel_configure(_dma_channel_panel, &c2,
         &_pio_panel->txf[PIO_PANEL_DRIVE_SM],                       // Destination
         _digits_ctrl_buf,                                           // Memory buffer to read from
-        DIGITS_CTRL_BUF_SIZE,                                       // Number of bytes to transfer in one block
+        DIGITS_COUNT,                                       // Number of bytes to transfer in one block
         false);                                                     // Don't start yet
 
     // Tell the DMA to raise IRQ line 1 when the channel finishes a block (used to time blinking)
