@@ -6,6 +6,7 @@ curswitch.c
 )
 
 target_link_libraries(curswitch INTERFACE
+  picoutil
   pico_stdlib
   hardware_adc
 )

@@ -219,14 +219,6 @@ static bool crc_on = true;
 #define SSEL_ACTIVE (0)
 #define SSEL_INACTIVE (1)
 
-/** Represents the different SD/MMC card types  */
-// Types
-#define SDCARD_NONE 0  /**< No card is present */
-#define SDCARD_V1 1    /**< v1.x Standard Capacity */
-#define SDCARD_V2 2    /**< v2.x Standard capacity SD card */
-#define SDCARD_V2HC 3  /**< v2.x High capacity SD card */
-#define CARD_UNKNOWN 4 /**< Unknown or unsupported card */
-
 // Only HC block size is supported. Making this a static constant reduces code
 // size.
 #define BLOCK_SIZE_HC  512 /*!< Block size supported for SD card is 512 bytes */

@@ -7,6 +7,7 @@ target_sources(display INTERFACE
 
 target_link_libraries(display INTERFACE
   display_spi_ops
+  fonts
   pico_stdlib
   hardware_spi
 )

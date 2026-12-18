@@ -12,10 +12,10 @@
 #include "setup.h"
 
 #include "board.h"
-#include "config/config.h"
+#include "config.h"
 #include "display/oled1106_spi/display_oled1106.h"
-#include "rc/rc.h"
-#include "util/util.h"
+#include "rc.h"
+#include "util.h"
 
 #include <stdio.h>
 
@@ -97,7 +97,7 @@ void setup_app_rc_entry(rc_value_entry_t entry) {
     rc_value_collecting_reset();
 }
 
-void setup_app_switch_action(switch_bank_t bank, switch_id_t sw_id, bool pressed, bool long_press, bool repeat) {
+void setup_app_switch_action(cursw_bank_t bank, cursw_id_t sw_id, bool pressed, bool long_press, bool repeat) {
     if (!pressed) {
         // We don't do anything with RELEASE
         return;
@@ -105,24 +105,24 @@ void setup_app_switch_action(switch_bank_t bank, switch_id_t sw_id, bool pressed
     // Handle the switches for navigating the setup menu and making selections.
 
     // If this is a repeat long_press of SW_ENTER, exit Setup.
-    if (sw_id == SW_ENTER && long_press && repeat) {
+    if (sw_id == CURSW_ENTER && long_press && repeat) {
         _su_exit();
         return;
     }
 
     //
     switch (sw_id) {
-        case SW_LEFT:
+        case CURSW_LEFT:
             break;
-        case SW_HOME:
+        case CURSW_HOME:
             break;
-        case SW_RIGHT:
+        case CURSW_RIGHT:
             break;
-        case SW_ENTER:
+        case CURSW_ENTER:
             break;
-        case SW_UP:
+        case CURSW_UP:
             break;
-        case SW_DOWN:
+        case CURSW_DOWN:
             break;
         default:
             break;

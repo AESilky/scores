@@ -12,9 +12,11 @@
 #include "rc.h"
 #include "board.h"
 #include "debug_support.h"
-#include "config/config.h"
-#include "cmt/cmt.h"
-#include "ui/ui_term.h"
+#include "config.h"
+#include "cmt.h"
+#include "msgpost.h"
+#include "picoutil.h"
+#include "term.h"
 
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
@@ -75,6 +77,8 @@ static rc_lookup_entry_t _nec_rc_lookup[] = {
 };
 
 // /////////////// Data ////////////////
+static bool _modinit_called;
+
 static remote_code_handler_fn _handlers[CTRL_CODES_NUM];
 static rc_ir_frame_t _ir_frame_a_last;
 static rc_ir_frame_t _ir_frame_b_last;
@@ -96,15 +100,12 @@ static bool _rc_action_longpress;
 static bool _rc_collecting_value;
 static rc_value_entry_t _rc_entry;
 
-const msg_handler_entry_t _os_ir_frame_handler_entry = { MSG_IR_FRAME_RCVD, _handle_ir_frame };
-const msg_handler_entry_t _os_rc_action_handler_entry = { MSG_RC_ACTION, _handle_rc_action };
-
 // ////////// IRQ Functions ////////////
 
 static void _on_ir_irq() {
     // IRQ called when the pio fifo for IR-A or IR-B is not empty, i.e. there is data ready
-    cmt_msg_t msg_a = { MSG_IR_FRAME_RCVD };
-    cmt_msg_t msg_b = { MSG_IR_FRAME_RCVD };
+    cmt_msg_t msg_a = { MSG0_IR_FRAME_RCVD };
+    cmt_msg_t msg_b = { MSG0_IR_FRAME_RCVD };
     bool data_was_read;
     do {
         data_was_read = false;
@@ -119,7 +120,7 @@ static void _on_ir_irq() {
             msg_a.data.ir_frame.src = IR_A;
             msg_a.data.ir_frame.repeat = repeat;
             msg_a.data.ir_frame.ts_ms = now;
-            postBEMsgNoWait(&msg_a);
+            post_core0_nowait(&msg_a);
             data_was_read = true;
         }
         if (!pio_sm_is_rx_fifo_empty(PIO_IR_BLOCK, PIO_IR_B_SM)) {
@@ -132,7 +133,7 @@ static void _on_ir_irq() {
             msg_b.data.ir_frame.src = IR_B;
             msg_b.data.ir_frame.repeat = repeat;
             msg_b.data.ir_frame.ts_ms = now;
-            postBEMsgNoWait(&msg_b);
+            post_core0_nowait(&msg_b);
             data_was_read = true;
         }
     } while(data_was_read);
@@ -142,11 +143,11 @@ static void _on_ir_irq() {
 // //////// Internal Functions /////////
 
 static void _code_unused_handler(uint8_t code, bool repeat) {
-    ui_term_printf("Remote: %0.3d Repeat: %0.1d (unused)\n", code, repeat);
+    debug_printf("Remote: %0.3d Repeat: %0.1d (unused)\n", code, repeat);
 }
 
 static void _code_zero_handler(uint8_t code, bool repeat) {
-    ui_term_printf("Remote: 000\n");
+    debug_printf("Remote: 000\n");
 }
 
 static void _handle_code(int16_t code) {
@@ -174,7 +175,7 @@ static void _handle_ir_frame(cmt_msg_t* msg) {
     if (debug_mode_enabled()) {
         char* ir_src = (src == IR_A ? "A" : "B");
         char* r_str = (repeat ? " Repeat Last" : "");
-        debug_printf(false, "IR-%s: ADDR=%04X DATA=%04X TS=%d%s\n", ir_src, addr, data, ts, r_str);
+        debug_printf("IR-%s: ADDR=%04X DATA=%04X TS=%d%s\n", ir_src, addr, data, ts, r_str);
     }
     // See if it is valid
     rc_ir_frame_t *last = (src == IR_A ? &_ir_frame_a_last : &_ir_frame_b_last);
@@ -210,11 +211,13 @@ static void _handle_ir_frame(cmt_msg_t* msg) {
     if (vcode == RC_NULL) {
         goto Ir_Frame_Err_Exit;
     }
-    cmt_msg_t m = { MSG_RC_ACTION, {0} };
+    cmt_msg_t m;
+    cmt_msg_init(&m, MSG_RC_ACTION);
     m.data.rc_action.code = vcode;
     m.data.rc_action.repeat = repeat;
     m.data.rc_action.ts_ms = ts;
-    postBothMsgNoWait(&m);
+    post_core0(&m);
+    post_core1(&m);
     return;
 
 Ir_Frame_Err_Exit:
@@ -230,7 +233,7 @@ static void _copy_rc_action(rc_action_data_t *dest, rc_action_data_t *src) {
 
 /**
  * @brief Handle RC actions (processed from the Remote Control)
- * @ingroup be
+ * @ingroup hwrt
  *
  * Keep track of the last code and repeat to detect a 'long press'.
  * Post a message on long press and repeat.
@@ -285,7 +288,8 @@ static void _handle_rc_action(cmt_msg_t* msg) {
                     msg.data.rc_entry.code = code;
                     msg.data.rc_entry.value = _rc_entry.value;
                     msg.data.rc_entry.divisor = _rc_entry.divisor;
-                    postBothMsgNoWait(&msg);
+                    post_core0(&msg);
+                    post_core1(&msg);
                     // An app responding to the entered value must call rc_value_collecting_reset
                     // to collect another value.
                 }
@@ -316,7 +320,8 @@ static void _handle_rc_action(cmt_msg_t* msg) {
             if (post_msg) {
                 cmt_msg_t msg = { MSG_RC_LONGPRESS };
                 _copy_rc_action(&msg.data.rc_action, &_rc_action);
-                postBothMsgNoWait(&msg);
+                post_core0(&msg);
+                post_core1(&msg);
             }
         }
     }
@@ -380,13 +385,20 @@ void rc_value_collecting_reset() {
 
 // //////////// Module Init /////////////
 void rc_module_init(bool ir_a_enabled, bool ir_b_enabled) {
+    if (_modinit_called) {
+        board_panic("!!! dbusc_modinit: Called more than once !!!");
+    }
+    _modinit_called = true;
+
     _pio_ir = PIO_IR_BLOCK;
     _rc_action.code = 0;
     _rc_action.repeat = false;
     _rc_action_longpress = false;
+
     rc_value_collecting_reset();
 
     memset(_handlers, 0, CTRL_CODES_NUM * sizeof(remote_code_handler_fn));
+
     _ir_frame_clear(&_ir_frame_a_last, IR_A);
     _ir_frame_clear(&_ir_frame_b_last, IR_B);
     if (ir_a_enabled || ir_b_enabled) {
@@ -416,4 +428,6 @@ void rc_module_init(bool ir_a_enabled, bool ir_b_enabled) {
             pio_set_irqn_source_enabled(_pio_ir, irq_index, pis_sm1_rx_fifo_not_empty, true);
         }
     }
+    cmt_msg_hdlr_add(MSG0_IR_FRAME_RCVD, _handle_ir_frame);
+    cmt_msg_hdlr_add(MSG_RC_ACTION, _handle_rc_action);
 }

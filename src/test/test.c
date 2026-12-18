@@ -16,8 +16,8 @@
 
 #include "board.h"
 #include "config/config.h"
-#include "term/term.h"
-#include "util/util.h"
+#include "term.h"
+#include "util.h"
 
 #include "hardware/rtc.h"
 #include "pico.h"
@@ -67,7 +67,7 @@ int test_config_new_free(){
     config_free(cfg_copy);
     config_free(cfg);
     if (errors == 0) {
-        debug_printf(true, "Test - Config: No errors running `test_config_new_free`\n");
+        debug_printf("Test - Config: No errors running `test_config_new_free`\n");
     }
     else {
         error_printf(true, "Test - Config: %d errors running `test_config_new_free`\n");

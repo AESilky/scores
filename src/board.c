@@ -25,7 +25,6 @@
 #include "pico/types.h"
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
-#include "hardware/i2c.h"
 #include "hardware/pio.h"
 #include "hardware/rtc.h"
 #include "hardware/spi.h"
@@ -34,19 +33,23 @@
 #ifdef BOARD_IS_PICOW
     #include "pico/cyw43_arch.h"
 #endif
-#include "config/config.h"
-#include "curswitch/curswitch.h"
-#include "display/oled1106_spi/display_oled1106.h"
 #include "board.h"
+#include "config.h"
+#include "curswitch.h"
 #include "debug_support.h"
-#include "cmt/multicore.h"
-#include "net/net.h"
-#include "rc/rc.h"
-#include "term/term.h"
-#include "panel/panel.h"
-#include "util/util.h"
+#include "display/oled1106_spi/display_oled1106.h"
+#include "dskops.h"
+#include "multicore.h"
+#include "net.h"
+#include "rc.h"
+#include "term.h"
+#include "panel.h"
+#include "util.h"
 
 bool WiFiAvailable = false;
+
+char shared_print_buf[SHARED_PRINT_BUF_SIZE];
+
 
 // Internal function declarations
 
@@ -201,10 +204,6 @@ int board_init() {
     disp_string(1, 3, "Silky", false, true);
     disp_string(2, 3, "Design", false, true);
 
-    // Initialize the terminal library
-    disp_string(4, 0, "Init: Term", false, true);
-    term_module_init();
-
     // Initialize the board RTC. It will be set correctly later when we
     // have WiFi and can make a NTP call.
     // Start on Sunday the 1st of January 2023 00:00:01
@@ -244,6 +243,10 @@ int board_init() {
     // Get the configuration from the SD card
     disp_row_clear(4, false);
     disp_string(4, 0, "Init: Config", false, true);
+
+    // Initialize the Disk Subsystem
+    dskops_modinit();
+    // Disk is initialized, read the configuration
     config_module_init();
     const config_sys_t* system_cfg = config_sys();
 
@@ -267,14 +270,6 @@ int board_init() {
         disp_string(4, 0, datetime_buf, false, true);
     }
 
-    // Initialize the Cursor Switches module based on the system config.
-    curswitch_module_init(!system_cfg->ir1_is_rc, !system_cfg->ir2_is_rc);
-    // Initialize the Remote Control (IR) module based on the system config.
-    rc_module_init(system_cfg->ir1_is_rc, system_cfg->ir2_is_rc);
-
-    // Initialize the multicore subsystem
-    multicore_module_init();
-
     puts("\033[32mScores says hello!\033[0m");
 
     return(retval);
@@ -288,22 +283,18 @@ extern void beep_long() {
     tone_sound_duration(500);
 }
 
-void boot_to_bootsel() {
-    reset_usb_boot(0, 0);
-}
-
-void _tone_sound_duration_cont(void *user_data) {
+void _tone_sound_duration_c(void *user_data) {
     tone_on(false);
 }
 void tone_sound_duration(int ms) {
-    debug_printf(true, "tone_sound_duration(%d)\n", ms);
+    debug_printf("tone_sound_duration(%d)\n", ms);
     tone_on(true);
     if (!cmt_message_loop_0_running()) {
         sleep_ms(ms);
-        _tone_sound_duration_cont(NULL);
+        _tone_sound_duration_c(NULL);
     }
     else {
-        cmt_sleep_ms(ms, _tone_sound_duration_cont, NULL);
+        cmt_run_after_ms(ms, _tone_sound_duration_c, NULL);
     }
 }
 
@@ -326,77 +317,9 @@ void tone_on_off(const int32_t *pattern) {
             sleep_ms(off_time);
         }
         else {
-            cmt_sleep_ms(off_time, _tone_on_off_cont, (void*)pattern);
+            cmt_run_after_ms(off_time, _tone_on_off_cont, (void*)pattern);
         }
     }
-}
-
-static void _led_flash_cont(void* user_data) {
-    led_on(false);
-}
-void led_flash(int ms) {
-    led_on(true);
-    if (!cmt_message_loop_0_running()) {
-        sleep_ms(ms);
-        _led_flash_cont(NULL);
-    }
-    else {
-        cmt_sleep_ms(ms, _led_flash_cont, NULL);
-    }
-}
-
-void led_on(bool on) {
-#ifdef BOARD_IS_PICO
-    gpio_put(PICO_DEFAULT_LED_PIN, on);
-#else
-    cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, on);
-#endif
-}
-
-void _led_on_off_cont(void* user_data) {
-    int32_t* pattern = (int32_t*)user_data;
-    led_on_off(pattern);
-}
-void led_on_off(const int32_t *pattern) {
-    while (*pattern) {
-        led_flash(*pattern++);
-        int off_time = *pattern++;
-        if (off_time == 0) {
-            return;
-        }
-        if (!cmt_message_loop_0_running()) {
-            sleep_ms(off_time);
-        }
-        else {
-            cmt_sleep_ms(off_time, _led_on_off_cont, (void*)pattern);
-        }
-    }
-}
-
-uint32_t now_ms() {
-    return (us_to_ms(time_us_64()));
-}
-
-uint64_t now_us() {
-    return (time_us_64());
-}
-
-/* References for this implementation:
- * raspberry-pi-pico-c-sdk.pdf, Section '4.1.1. hardware_adc'
- * pico-examples/adc/adc_console/adc_console.c */
-float onboard_temp_c() {
-    /* 12-bit conversion, assume max value == ADC_VREF == 3.3 V */
-    const float conversionFactor = 3.3f / (1 << 12);
-
-    adc_select_input(4); // Inputs 0-3 are GPIO pins, 4 is the built-in temp sensor
-    float adc = (float)adc_read() * conversionFactor;
-    float tempC = 27.0f - (adc - 0.706f) / 0.001721f;
-
-    return (tempC);
-}
-
-float onboard_temp_f() {
-    return (onboard_temp_c() * 9 / 5 + 32);
 }
 
 bool user_switch_pressed() {
@@ -407,22 +330,6 @@ int _format_printf_datetime(char* buf, size_t len) {
     datetime_t t;
     rtc_get_datetime(&t);
     return (snprintf(buf, len, "%02d-%02d-%04d %02d:%02d:%02d", t.month, t.day, t.year, t.hour, t.min, t.sec));
-}
-
-void debug_printf(bool incl_dts, const char* format, ...) {
-    if (debug_mode_enabled()) {
-        char buf[512];
-        int index = 0;
-        if (incl_dts) {
-            index = _format_printf_datetime(buf, sizeof(buf));
-        }
-        index += snprintf(&buf[index], sizeof(buf) - index, " DEBUG: ");
-        va_list xArgs;
-        va_start(xArgs, format);
-        index += vsnprintf(&buf[index], sizeof(buf) - index, format, xArgs);
-        printf(buf);
-        va_end(xArgs);
-    }
 }
 
 void error_printf(bool inc_dts, const char* format, ...) {
@@ -465,5 +372,17 @@ void warn_printf(bool inc_dts, const char* format, ...) {
     index += vsnprintf(&buf[index], sizeof(buf) - index, format, xArgs);
     va_end(xArgs);
     printf(buf);
+}
+
+
+void board_panic(const char* fmt, ...) {
+    // Turn the LED on before the panic
+    gpio_put(PICO_DEFAULT_LED_PIN, true);
+    va_list xArgs;
+    va_start(xArgs, fmt);
+    error_printf(true, fmt, xArgs);
+    gpio_put(PICO_DEFAULT_LED_PIN, true);
+    panic(fmt, xArgs);
+    va_end(xArgs);
 }
 
