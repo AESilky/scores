@@ -127,6 +127,15 @@ extern "C" {
 #define SWITCH_LONGPRESS_DEFAULT 800 // 0.8 seconds (800ms) is considered a 'long press'
 #define SWITCH_REPEAT_MS 250 // If a switch is long-pressed, repeat it every 1/4 second.
 
+// PWM - Used for a recurring interrupt for scheduled messages, sleep, housekeeping
+//    RP2040 has 8 slices, RP2350 has 12. Use the last slice.
+//
+#if PICO_RP2350
+#define CMT_PWM_RECINT_SLICE    11
+#else
+#define CMT_PWM_RECINT_SLICE     7
+#endif
+
 #ifdef __cplusplus
 }
 #endif

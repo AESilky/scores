@@ -11,7 +11,7 @@
 #include "config.h"
 
 #include "board.h"
-#include "util/util.h"
+#include "util.h"
 
 #include "pico.h"
 

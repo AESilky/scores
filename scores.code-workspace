@@ -24,6 +24,15 @@
 			"multicore.h": "c",
 			"display_oled1106.h": "c"
 		},
-		"cortex-debug.variableUseNaturalFormat": false
+        "cortex-debug.variableUseNaturalFormat": false,
+        "cSpell.words": [
+            "appops",
+            "curswitch",
+            "dskops",
+            "hwrt",
+            "multicore",
+            "picohlp",
+            "picoutil"
+        ]
 	}
 }

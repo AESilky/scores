@@ -6,7 +6,6 @@ set(CMAKE_CXX_STANDARD 17)
 
 # Initialize pico_sdk from installed location
 # (note this can come from environment, CMake cache etc)
-#set(PICO_PLATFORM "rp2040-arm-s")
 set(PICO_BOARD pico)  # Regular RP Pico
 #set(PICO_BOARD pico2)  # RP2350 Pico2
 #set(PICO_BOARD kb2040)  # Adafruit RP2040 Kee Boar
@@ -40,14 +39,83 @@ if (PICO_SDK_VERSION_STRING VERSION_LESS "2.2.0")
     message(FATAL_ERROR "Raspberry Pi Pico SDK version 2.2.0 (or later) required. Your version is ${PICO_SDK_VERSION_STRING}")
 endif()
 
-project(SD_Programmer C CXX ASM)
+set(VERSION "1.0")
+set(NAME_BASE "Scores")
+
+project(${NAME_BASE} C CXX ASM)
 
 # Initialize the SDK
 pico_sdk_init()
 
-set(VERSION "1.0")
-set(NAME_BASE "Scores")
+option(SHELL_ENABLE "Enable optional shell functionality" ON)
 
+# Use 'target_include_directories` rather than `include_directories`
+#include_directories(
+#)
+set(PICO_INCLUDES
+)
+
+# Include paths for the entire application
+set(APP_INCLUDES
+  ${CMAKE_CURRENT_LIST_DIR}/include
+  ${CMAKE_CURRENT_LIST_DIR}/app/scorekeeper/include
+  ${CMAKE_CURRENT_LIST_DIR}/config/include
+  ${CMAKE_CURRENT_LIST_DIR}/cmt/include
+  ${CMAKE_CURRENT_LIST_DIR}/curswitch/include
+  ${CMAKE_CURRENT_LIST_DIR}/debugging/include
+  ${CMAKE_CURRENT_LIST_DIR}/dskops/include
+  ${CMAKE_CURRENT_LIST_DIR}/hwrt/include
+  ${CMAKE_CURRENT_LIST_DIR}/panel/include
+  ${CMAKE_CURRENT_LIST_DIR}/picohlp/include
+  ${CMAKE_CURRENT_LIST_DIR}/lib/sd_card/sd_driver
+  ${CMAKE_CURRENT_LIST_DIR}/lib/sd_card/ff15/source
+  ${CMAKE_CURRENT_LIST_DIR}/lib/sd_card/include
+  ${CMAKE_CURRENT_LIST_DIR}/lib/shell/src/include
+  ${CMAKE_CURRENT_LIST_DIR}/net/include
+  ${CMAKE_CURRENT_LIST_DIR}/rc/include
+  ${CMAKE_CURRENT_LIST_DIR}/setup/include
+)
+
+# Our Modules (direct functionality)
+set(CORE_LIBS
+  config
+  cmt
+  curswitch
+  debugging
+  display
+  app
+  hwrt
+  net
+  picoutil
+  rc
+)
+
+#
+# Pico Libraries/Modules
+set(PICO_LIBS
+  hardware_adc
+  hardware_clocks
+  hardware_dma
+  hardware_exception
+  hardware_pio
+  hardware_rtc
+  hardware_spi
+  hardware_timer
+  pico_multicore
+  pico_stdlib
+  pico_stdio_uart
+  pico_stdio_usb
+)
+#
+# Top-level sources
+#
+set(TL_SRC
+main.c
+board.c
+multicore.c
+spi_ops.c
+util.c
+)
 
 add_compile_options(
   -Wall
@@ -73,28 +141,28 @@ add_compile_definitions(
 
 # External libraries
 add_subdirectory(lib/sd_card)
+add_subdirectory(lib/shell/src) # shell or shell_stub
+
 # Local libraries (additional sources)
-add_subdirectory(be)
+add_subdirectory(app)
 add_subdirectory(config)
 add_subdirectory(cmt)
 add_subdirectory(curswitch)
+add_subdirectory(debugging)
 add_subdirectory(display)
+add_subdirectory(dskops)
 add_subdirectory(gfx)
+add_subdirectory(hwrt)
 add_subdirectory(net)
 add_subdirectory(panel)
+add_subdirectory(picohlp)
 add_subdirectory(rc)
 add_subdirectory(setup)
-add_subdirectory(term)
 add_subdirectory(test)
-add_subdirectory(util)
-add_subdirectory(ui)
 
 # Add executable.
 add_executable(scores
-  main.c
-  board.c
-  debug_support.c
-  spi_ops.c
+  ${TL_SRC}
 )
 
 pico_set_program_name(scores ${NAME_BASE})
@@ -106,55 +174,17 @@ pico_set_program_version(scores ${VERSION})
 pico_enable_stdio_uart(scores 1)
 pico_enable_stdio_usb(scores 0)
 
-# Add the required include file paths to the build
-include_directories(
+# Add the required include file paths for this module
+target_include_directories(scores SYSTEM PUBLIC
+  ${PICO_INCLUDES}
   ${CMAKE_CURRENT_LIST_DIR}
-  ${PICO_SDK_PATH}/lib/lwip/src/include
-  ${PICO_SDK_PATH}/src/common/pico_stdlib/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_adc/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_dma/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_spi/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_i2c/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_pio/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_pwm/include
-  ${PICO_SDK_PATH}/src/rp2_common/hardware_rtc/include
-  ${PICO_SDK_PATH}/src/rp2_common/pico_cyw43_arch/include
-  ${PICO_SDK_PATH}/src/rp2_common/pico_multicore/include
-  ${PICO_SDK_PATH}/src/rp2040/hardware_structs/include
-  lib/sd_card/sd_driver
-  lib/sd_card/ff15/source
+  ${APP_INCLUDES}
 )
-
 # Add the libraries required by the system to the build
 target_link_libraries(scores
-  be
-  config
-  cmd
-  cmt
-  curswitch
-  display
-  fonts
-  gfx
-  net
-  rc
-  score_panel
-  scorekeeper
-  scores_test
-  segments7
-  setup
-  term
-  ui
-  util
-  hardware_adc
-  hardware_clocks
-  hardware_exception
-  hardware_i2c
-  hardware_pio
-  hardware_spi
-  hardware_timer
-  pico_multicore
-  pico_stdlib
-  SD_FatFs
+  ${CORE_LIBS}
+  ${PICO_LIBS}
+  ${EXT_LIBS}
 )
 if(${PICO_BOARD} STREQUAL "pico_w")
 target_link_libraries(scores
@@ -162,6 +192,55 @@ target_link_libraries(scores
 )
 endif()
 
-#pico_set_linker_script(scores ${CMAKE_SOURCE_DIR}/memmap_scores_custom.ld)
+if(SHELL_ENABLE)
+    target_compile_definitions(scores PUBLIC SHELL_ENABLE)
+endif()
 
+#pico_set_linker_script(scores ${CMAKE_SOURCE_DIR}/memmap_scores_custom.ld)
 pico_add_extra_outputs(scores)
+
+
+############################################################################
+# Debug Version
+#
+# Add executable (output) for Debug Mode enabled by default
+#
+add_executable(scores_db
+  ${TL_SRC}
+)
+pico_set_program_name(scores_db "${NAME_BASE}_DB")
+pico_set_program_version(scores_db ${VERSION})
+target_compile_definitions(scores_db PUBLIC
+	DEBUG_MODE=1
+)
+
+# Use the UART while using the Picoprobe
+#  Once the ZigBee module is to be used, use the USB for stdio.
+#  UART is used to communicate with ZigBee module.
+pico_enable_stdio_uart(scores 1)
+pico_enable_stdio_usb(scores 0)
+
+# Add the required include file paths for this module
+target_include_directories(scores_db SYSTEM PUBLIC
+  ${PICO_INCLUDES}
+  ${CMAKE_CURRENT_LIST_DIR}
+  ${APP_INCLUDES}
+)
+# Link in the Modules/Libraries for the top-level
+target_link_libraries(scores_db
+  ${CORE_LIBS}
+  ${PICO_LIBS}
+  ${EXT_LIBS}
+)
+if(${PICO_BOARD} STREQUAL "pico_w")
+target_link_libraries(scores_db
+  pico_cyw43_arch_lwip_threadsafe_background
+)
+endif()
+
+if(SHELL_ENABLE)
+    target_compile_definitions(scores_db PUBLIC SHELL_ENABLE)
+endif()
+
+pico_add_extra_outputs(scores_db)
+

@@ -13,11 +13,11 @@
 #include "config_hndlr.h"
 
 #include "board.h"
-#include "be/be.h"
-#include "cmt/cmt.h"
+#include "hwrt.h"
+#include "cmt.h"
 #include "display/oled1106_spi/display_oled1106.h"
-#include "ui/ui_term.h"
-#include "util/util.h"
+#include "term.h"
+#include "util.h"
 
 #include "string.h"
 
@@ -58,8 +58,6 @@ static uint16_t _sys_not_init_flags;
 
 static int _current_cfg_number;
 static config_t* _current_cfg;
-
-static cmt_msg_t _msg_config_changed = { MSG_CONFIG_CHANGED, {0} };
 
 
 // ============================================================================
@@ -122,7 +120,10 @@ void config_free(config_t* cfg) {
 }
 
 void config_indicate_changed() {
-    postBothMsgBlocking(&_msg_config_changed);
+    cmt_msg_t msg;
+    cmt_msg_init(&msg, MSG_CONFIG_CHANGED);
+    post_core0(&msg);
+    post_core1(&msg);
 }
 
 extern bool config_load(int config_num) {
@@ -131,7 +132,7 @@ extern bool config_load(int config_num) {
     config_t* cfg = config_new(NULL);
     fr = cfo_read_cfg(cfg, config_num);
     if (FR_OK != fr) {
-        ui_term_printf("Could not load configuration %d. (%d)\n", config_num, fr);
+        warn_printf(false, "Could not load configuration %d. (%d)\n", config_num, fr);
         config_free(cfg);
         return (false);
     }
@@ -189,7 +190,7 @@ extern bool config_save(int config_num, bool set_as_boot) {
 
     fr = cfo_save_cfg(_current_cfg, config_num);
     if (FR_OK != fr) {
-        ui_term_printf("Could not save configuration %d. (%d)\n", config_num, fr);
+        warn_printf(false, "Could not save configuration %d. (%d)\n", config_num, fr);
         return (false);
     }
     _current_cfg_number = config_num;

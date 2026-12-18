@@ -11,3 +11,11 @@ target_link_libraries(rc INTERFACE
     pico_stdlib
     hardware_pio
 )
+
+if(SHELL_ENABLE)
+    target_link_libraries(rc INTERFACE
+      rc_cmd
+    )
+    add_subdirectory(cmd)
+endif()
+

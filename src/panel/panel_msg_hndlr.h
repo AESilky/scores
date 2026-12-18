@@ -10,9 +10,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#include "cmt/cmt.h"
-
-extern const msg_handler_entry_t _panel_slowblnk_handler_entry;
+#include "cmt.h"
 
 #ifdef __cplusplus
 }

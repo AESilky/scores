@@ -31,6 +31,15 @@ specific language governing permissions and limitations under the License.
 extern "C" {
 #endif
 
+/** Represents the different SD/MMC card types  */
+// Types
+#define SDCARD_NONE 0  /**< No card is present */
+#define SDCARD_V1 1    /**< v1.x Standard Capacity */
+#define SDCARD_V2 2    /**< v2.x Standard capacity SD card */
+#define SDCARD_V2HC 3  /**< v2.x High capacity SD card */
+#define CARD_UNKNOWN 4 /**< Unknown or unsupported card */
+
+
 // "Class" representing SD Cards
 typedef struct {
     const char *pcName;

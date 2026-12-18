@@ -14,7 +14,7 @@
 #include "config_hndlr.h"
 
 #include "board.h"
-#include "util/util.h"
+#include "util.h"
 
 #include "sd_card.h"
 #include "string.h"

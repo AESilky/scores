@@ -11,11 +11,10 @@
 //
 #include "board.h"
 #include "debug_support.h"
+#include "picoutil.h"
 //
-#include "be/be.h"
-#include "config/config.h"
-#include "rc/rc.h"
-#include "ui/ui.h"
+#include "hwrt.h"
+#include "config.h"
 //
 #include "display/oled1106_spi/display_oled1106.h"
 
@@ -50,37 +49,33 @@ int main()
         panic("Board init failed.");
     }
 
-    const config_sys_t* system_cfg = config_sys();
 
     // Indicate that we are awake
     if (debug_mode_enabled()) {
         tone_sound_duration(250);
     }
-    int sc = sizeof(char);
-    int ss = sizeof(short);
-    int si = sizeof(int);
-    int sl = sizeof(long);
-    debug_printf(true, "Size of char: %d  short: %d  int: %d  long: %d\n", sc, ss, si, sl);
+
     // Uncomment to force starting in Debug Mode
     //debug_mode_enable(true);
 
     led_on_off(say_hi);
 
-    sleep_ms(2000);
+    sleep_ms(1000);
     //disp_font_test();
 
-    // Set up the Backend (needs to be done before starting the UI)
-    be_module_init();
+    // Initialize the multicore subsystem
+    multicore_modinit(debug_mode_enabled());
 
-    // Launch the UI (core-1 Message Dispatching Loop)
-    start_ui();
+    // Initialize the Cooperative Multi-Tasking subsystem
+    cmt_modinit();
 
-    // Enable the IR receivers
-    rc_enable_ir(system_cfg->ir1_is_rc, system_cfg->ir2_is_rc);
+    // Now initialize the Hardware Runtime
+    hwrt_module_init();
 
-    // Launch the Backend (core-0 (endless) Message Dispatching Loop
+    // Launch the Hardware Runtime (core-0 (endless) Message Dispatching Loop).
+    // The HWRT starts the appropriate secondary operations (core-1 message loop)
     // (!!! THIS NEVER RETURNS !!!)
-    start_be();
+    start_hwrt();
 
     // How did we get here?!
     error_printf(true, "scores - Somehow we are out of our endless message loop in `main()`!!!");

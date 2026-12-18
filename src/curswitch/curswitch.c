@@ -12,8 +12,10 @@
  * SPDX-License-Identifier: MIT
  */
 #include "curswitch.h"
+#include "debug_support.h"
 #include "board.h"
-#include "cmt/cmt.h"
+#include "cmt.h"
+#include "picoutil.h"
 
 #include "hardware/adc.h"
 
@@ -75,24 +77,24 @@ const sw_val_minmax_t _Sw_MinMax_Vals[] = {
 #define SW_READ_FAILSAFE_COUNT  40 // Number of times to try reads before giving up
 #define SW_READ_REPEAT_COUNT     8 // Number of times required reading the same switch number
 
-static int _sw_bank_readings[SW_BANK_COUNT][SW_READ_REPEAT_COUNT];
-static int _sw_bank_read_index[SW_BANK_COUNT];
-static int _sw_bank_read_failsafe[SW_BANK_COUNT];
+static int _sw_bank_readings[CURSW_BANK_COUNT][SW_READ_REPEAT_COUNT];
+static int _sw_bank_read_index[CURSW_BANK_COUNT];
+static int _sw_bank_read_failsafe[CURSW_BANK_COUNT];
 
-static bool _sw_bank_enabled[SW_BANK_COUNT];
-static volatile bool _sw_bank_readinprogress[SW_BANK_COUNT];
+static bool _sw_bank_enabled[CURSW_BANK_COUNT];
+static volatile bool _sw_bank_readinprogress[CURSW_BANK_COUNT];
 
 /** State for the switches on the Bank. */
-static sw_state_t sw_bank_state[SW_BANK_COUNT][SW_COUNT];
+static cursw_state_t sw_bank_state[CURSW_BANK_COUNT][CURSW_COUNT];
 
 // ///////////////////////////////////////////////////////
 // Internal functions
 // ///////////////////////////////////////////////////////
 
-static void _bank_clear(switch_bank_t bank) {
-    int bi = bank + SW_BANK_INDEX_OFFSET;
+static void _bank_clear(cursw_bank_t bank) {
+    int bi = bank + CURSW_BANK_INDEX_OFFSET;
     uint32_t now = now_ms(); // Get one time for all
-    for (int i=0; i<SW_COUNT; i++) {
+    for (int i=0; i<CURSW_COUNT; i++) {
         sw_bank_state[bi][i].pressed = false;
         sw_bank_state[bi][i].ts_ms = now;
     }
@@ -110,11 +112,11 @@ static void _bank_clear(switch_bank_t bank) {
  * @return true If there were any changes
  * @return false If no changes
  */
-static bool _update_states(int sw_pressed, sw_state_t sw_bank[SW_COUNT], bool changes[]) {
+static bool _update_states(int sw_pressed, cursw_state_t sw_bank[CURSW_COUNT], bool changes[]) {
     bool changed = false;
     uint32_t now = now_ms();
-    for (int i=0; i<SW_COUNT; i++) {
-        sw_state_t *ss = &sw_bank[i];
+    for (int i=0; i<CURSW_COUNT; i++) {
+        cursw_state_t *ss = &sw_bank[i];
         int s = i+1; // The state array is 0-based, switches are 1-based
         changes[i] = false;
         if (sw_pressed == s) {
@@ -153,7 +155,7 @@ static int _whats_pressed(uint sw_val) {
         return 0;
     }
     // Check the ranges
-    for (int i = 0; i < SW_COUNT; i++) {
+    for (int i = 0; i < CURSW_COUNT; i++) {
         sw_val_minmax_t minmax = _Sw_MinMax_Vals[i];
         if (sw_val >= minmax.min && sw_val <= minmax.max) {
             sw_num = i+1;
@@ -164,7 +166,7 @@ static int _whats_pressed(uint sw_val) {
 }
 
 /**
- * Called from `cmt_sleep_ms` to read the bank again. This is done
+ * Called from `cmt_run_after_ms` to read the bank again. This is done
  * until we get SW_READ_REPEAT_COUNT consistent switch number readings.
  * Note that the readings are the 'switch number' not the specific
  * ADC value.
@@ -172,8 +174,8 @@ static int _whats_pressed(uint sw_val) {
  * @param user_data Defined as a pointer, but directly contains the bank number.
  */
 void _read_bank_delayed(void* user_data) {
-    switch_bank_t bank = (switch_bank_t)user_data;
-    int bank_index = bank + SW_BANK_INDEX_OFFSET;
+    cursw_bank_t bank = (cursw_bank_t)user_data;
+    int bank_index = bank + CURSW_BANK_INDEX_OFFSET;
     int sw; // Use an 'int' so we can use non-switch values as flags
     uint sw_val;
     // Check all of the switch number readings to see if they are the same
@@ -192,7 +194,7 @@ void _read_bank_delayed(void* user_data) {
             _sw_bank_readinprogress[bank_index] = false;
             return;
         }
-        uint bank_adc = (bank == SWBANK1 ? SW_BANK1_ADC : SW_BANK2_ADC);
+        uint bank_adc = (bank == CURSW_BANK1 ? SW_BANK1_ADC : SW_BANK2_ADC);
         adc_select_input(bank_adc);
         sw_val = adc_read();
         sw = _whats_pressed(sw_val);
@@ -203,65 +205,68 @@ void _read_bank_delayed(void* user_data) {
                 _sw_bank_read_index[bank_index] = 0;
             }
         }
-        cmt_sleep_ms(SW_READ_DELAY_MS, _read_bank_delayed, (void*)bank);
+        cmt_run_after_ms(SW_READ_DELAY_MS, _read_bank_delayed, (void*)bank);
         return;
     }
     //
     // We got consistent switch numbers from the required number of reads. Process the switch states.
     sw = _sw_bank_readings[bank_index][0];
-    bool changes[SW_COUNT];
-    switch_action_data_t presses[SW_COUNT];
-    switch_action_data_t releases[SW_COUNT];
-    sw_state_t *bank_state = sw_bank_state[bank_index];
+    bool changes[CURSW_COUNT];
+    cursw_action_data_t presses[CURSW_COUNT];
+    cursw_action_data_t releases[CURSW_COUNT];
+    cursw_state_t *bank_state = sw_bank_state[bank_index];
     bool changed = sw >= 0 && _update_states(sw, bank_state, changes);
     if (changed) {
         // Figure out what changed and post messages for the actions.
-        cmt_msg_t msg = { MSG_SWITCH_ACTION, {0} };
-        debug_printf(false, "curswitch:  (%d) => %d\n", bank, sw);
-        for (int i=0; i<SW_COUNT; i++) {
+        cmt_msg_t msg;
+        cmt_msg_init(&msg, MSG_SW_ACTION);
+        debug_printf("curswitch:  (%d) => %d\n", bank, sw);
+        for (int i=0; i<CURSW_COUNT; i++) {
             presses[i].bank = 0;
             releases[i].bank = 0;
             if (changes[i]) {
-                sw_state_t ss = sw_bank_state[bank_index][i];
+                cursw_state_t ss = sw_bank_state[bank_index][i];
                 if (ss.pressed) {
                     presses[i].bank = bank;
                     presses[i].pressed = 1;
-                    presses[i].switch_id = i+1;
+                    presses[i].id = i+1;
                 }
                 else {
                     releases[i].bank = bank;
                     releases[i].pressed = 0;
-                    releases[i].switch_id = i+1;
+                    releases[i].id = i+1;
                 }
                 char* state = (ss.pressed ? "Pressed" : "Released");
-                debug_printf(false, "curswitch:  Bank: %d  Switch: %d  %s\n", bank, i+1, state);
+                debug_printf("curswitch:  Bank: %d  Switch: %d  %s\n", bank, i+1, state);
             }
         }
         // Post the messages - Releases first.
-        for (int i=0; i<SW_COUNT; i++) {
+        for (int i=0; i<CURSW_COUNT; i++) {
             if (releases[i].bank > 0) {
-                msg.data.sw_action.bank = releases[i].bank;
-                msg.data.sw_action.pressed = releases[i].pressed;
-                msg.data.sw_action.switch_id = releases[i].switch_id;
-                postBothMsgNoWait(&msg);
+                msg.data.cursw_action.bank = releases[i].bank;
+                msg.data.cursw_action.pressed = releases[i].pressed;
+                msg.data.cursw_action.id = releases[i].id;
+                post_core0(&msg);
+                post_core1(&msg);
             }
         }
-        for (int i=0; i<SW_COUNT; i++) {
+        for (int i=0; i<CURSW_COUNT; i++) {
             if (presses[i].bank > 0) {
-                msg.data.sw_action.bank = presses[i].bank;
-                msg.data.sw_action.pressed = presses[i].pressed;
-                msg.data.sw_action.switch_id = presses[i].switch_id;
-                postBothMsgNoWait(&msg);
+                msg.data.cursw_action.bank = presses[i].bank;
+                msg.data.cursw_action.pressed = presses[i].pressed;
+                msg.data.cursw_action.id = presses[i].id;
+                post_core0(&msg);
+                post_core1(&msg);
             }
         }
     }
     _sw_bank_readinprogress[bank_index] = false;
 }
 
-static void _read_bank(switch_bank_t bank) {
+static void _read_bank(cursw_bank_t bank) {
     // Start reading the state of the switches for the bank
     // (do this until we get the same switch number consistently)
-    int bank_index = bank + SW_BANK_INDEX_OFFSET;
+    int bank_index = bank + CURSW_BANK_INDEX_OFFSET;
     _sw_bank_readinprogress[bank_index] = true;
     _sw_bank_read_index[bank_index] = 0; // Start at reading 0
     _sw_bank_read_failsafe[bank_index] = SW_READ_FAILSAFE_COUNT;
@@ -277,53 +282,53 @@ static void _read_bank(switch_bank_t bank) {
 // Public functions
 // ///////////////////////////////////////////////////////
 
-const char* curswitch_shortname_for_swid(switch_id_t sw_id) {
+const char* curswitch_shortname_for_swid(cursw_id_t sw_id) {
     const char* sw;
     switch (sw_id) {
-        case SW_NONE:
+        case CURSW_NONE:
             sw = "";
             break;
-        case SW_UP:
+        case CURSW_UP:
             sw = "UP";
             break;
-        case SW_RIGHT:
+        case CURSW_RIGHT:
             sw = "RT";
             break;
-        case SW_DOWN:
+        case CURSW_DOWN:
             sw = "DN";
             break;
-        case SW_LEFT:
+        case CURSW_LEFT:
             sw = "LF";
             break;
-        case SW_HOME:
+        case CURSW_HOME:
             sw = "HM";
             break;
-        case SW_ENTER:
+        case CURSW_ENTER:
             sw = "EN";
             break;
     }
     return (sw);
 }
 
-void curswitch_state(switch_bank_t bank, switch_id_t sw, sw_state_t *state) {
-    if (sw == SW_NONE) {
+void curswitch_state(cursw_bank_t bank, cursw_id_t sw, cursw_state_t *state) {
+    if (sw == CURSW_NONE) {
         state->pressed = false;
         state->ts_ms = 0;
     }
     else {
-        state->pressed = sw_bank_state[bank+SW_BANK_INDEX_OFFSET][sw+SW_INDEX_OFFSET].pressed;
-        state->ts_ms = sw_bank_state[bank+SW_BANK_INDEX_OFFSET][sw+SW_INDEX_OFFSET].ts_ms;
+        state->pressed = sw_bank_state[bank+CURSW_BANK_INDEX_OFFSET][sw+CURSW_INDEX_OFFSET].pressed;
+        state->ts_ms = sw_bank_state[bank+CURSW_BANK_INDEX_OFFSET][sw+CURSW_INDEX_OFFSET].ts_ms;
     }
 }
 
-bool curswitch_sw_pressed(switch_bank_t bank, switch_id_t sw) {
-    sw_state_t state;
+bool curswitch_sw_pressed(cursw_bank_t bank, cursw_id_t sw) {
+    cursw_state_t state;
     curswitch_state(bank, sw, &state);
     return state.pressed;
 }
 
-uint32_t curswitch_sw_pressed_duration(switch_bank_t bank, switch_id_t sw) {
-    sw_state_t state;
+uint32_t curswitch_sw_pressed_duration(cursw_bank_t bank, cursw_id_t sw) {
+    cursw_state_t state;
     curswitch_state(bank, sw, &state);
     uint32_t t = 0;
     if (state.pressed) {
@@ -335,13 +340,13 @@ uint32_t curswitch_sw_pressed_duration(switch_bank_t bank, switch_id_t sw) {
 }
 
 void curswitch_trigger_read() {
-    if (_sw_bank_enabled[SWBANK1 + SW_BANK_INDEX_OFFSET] && !_sw_bank_readinprogress[SWBANK1 + SW_BANK_INDEX_OFFSET]) {
+    if (_sw_bank_enabled[CURSW_BANK1 + CURSW_BANK_INDEX_OFFSET] && !_sw_bank_readinprogress[CURSW_BANK1 + CURSW_BANK_INDEX_OFFSET]) {
         // Read the state of the Bank1 switches
-        _read_bank(SWBANK1);
+        _read_bank(CURSW_BANK1);
     }
-    if (_sw_bank_enabled[SWBANK2 + SW_BANK_INDEX_OFFSET] && !_sw_bank_readinprogress[SWBANK2 + SW_BANK_INDEX_OFFSET]) {
+    if (_sw_bank_enabled[CURSW_BANK2 + CURSW_BANK_INDEX_OFFSET] && !_sw_bank_readinprogress[CURSW_BANK2 + CURSW_BANK_INDEX_OFFSET]) {
         // Read the state of the Bank2 switches
-        _read_bank(SWBANK2);
+        _read_bank(CURSW_BANK2);
     }
 }
 
@@ -350,14 +355,14 @@ void curswitch_trigger_read() {
 // ///////////////////////////////////////////////////////
 
 void curswitch_module_init(bool sw_bank1_enabled, bool sw_bank2_enabled) {
-    _sw_bank_enabled[SWBANK1 + SW_BANK_INDEX_OFFSET] = sw_bank1_enabled;
-    _sw_bank_readinprogress[SWBANK1 + SW_BANK_INDEX_OFFSET] = false;
-    _sw_bank_enabled[SWBANK2 + SW_BANK_INDEX_OFFSET] = sw_bank2_enabled;
-    _sw_bank_readinprogress[SWBANK2 + SW_BANK_INDEX_OFFSET] = false;
+    _sw_bank_enabled[CURSW_BANK1 + CURSW_BANK_INDEX_OFFSET] = sw_bank1_enabled;
+    _sw_bank_readinprogress[CURSW_BANK1 + CURSW_BANK_INDEX_OFFSET] = false;
+    _sw_bank_enabled[CURSW_BANK2 + CURSW_BANK_INDEX_OFFSET] = sw_bank2_enabled;
+    _sw_bank_readinprogress[CURSW_BANK2 + CURSW_BANK_INDEX_OFFSET] = false;
 
     // Start with all switch states OPEN
-    _bank_clear(SWBANK1);
-    _bank_clear(SWBANK2);
+    _bank_clear(CURSW_BANK1);
+    _bank_clear(CURSW_BANK2);
 
     // adc_init(); // Not needed. This is done during board initialization
 

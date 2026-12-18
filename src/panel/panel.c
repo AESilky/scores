@@ -60,6 +60,7 @@
 #include "panel_msg_hndlr.h"
 
 #include "board.h"
+#include "picoutil.h"
 #include "system_defs.h"
 
 #include "panel/segments7/segments7.h"
@@ -77,7 +78,6 @@ void _panel_slowblnk_handler(cmt_msg_t* msg) {
     bool on = msg->data.bv;
     led_on(on);
 }
-const msg_handler_entry_t _panel_slowblnk_handler_entry = { MSG_PANEL_BLINK_SLOW_TGL, _panel_slowblnk_handler };
 
 /////////////////////////////////////////////////////////////////////
 // Panel Control
@@ -202,18 +202,18 @@ void _on_dma_irq() {
 
     // Post the messages.
     if (post_repetitive) {
-        cmt_msg_t msg1 = { MSG_PANEL_REPEAT_21MS };
-        postBothMsgNoWait(&msg1);
+        cmt_msg_t msg1 = { MSG0_PANEL_REPEAT_21MS };
+        post_core0(&msg1);
     }
     if (post_blink_fast) {
-        cmt_msg_t msg2 = { MSG_PANEL_BLINK_FAST_TGL };
+        cmt_msg_t msg2 = { MSG0_PANEL_BLINK_FAST_TGL };
         msg2.data.bv = _fast_blink_enable;
-        postBothMsgNoWait(&msg2);
+        post_core0(&msg2);
     }
     if (post_blink_slow) {
-        cmt_msg_t msg3 = { MSG_PANEL_BLINK_SLOW_TGL };
+        cmt_msg_t msg3 = { MSG0_PANEL_BLINK_SLOW_TGL };
         msg3.data.bv = _slow_blink_enable;
-        postBothMsgNoWait(&msg3);
+        post_core0(&msg3);
     }
 }
 
@@ -478,6 +478,8 @@ void panel_module_init(panel_type_t panel_type) {
     pio_sm_set_enabled(_pio_panel, PIO_PANEL_DRIVE_SM, true);
     // Start the control channel. This will start the panel channel.
     dma_start_channel_mask(1u << _dma_channel_control);
+
+    cmt_msg_hdlr_add(MSG0_PANEL_BLINK_SLOW_TGL, _panel_slowblnk_handler);
 
     _initialized = true;
 }

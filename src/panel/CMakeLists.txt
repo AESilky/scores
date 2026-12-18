@@ -7,5 +7,6 @@ target_sources(score_panel INTERFACE
 add_subdirectory(segments7)
 
 target_link_libraries(score_panel INTERFACE
+  pico_util
   pico_stdlib
 )

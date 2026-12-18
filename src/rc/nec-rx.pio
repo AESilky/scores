@@ -8,19 +8,20 @@
 ;
 ; Decode IR frames in NEC format and push 32-bit words to the input FIFO.
 ;
-; The clock is onfigured for 10 SM cycles per 'normal' 562.5us burst period (1t).
+; The clock is configured for 10 SM cycles per 'normal' 562.5us burst period (1t).
 ; This allows easily detecting the Lead-in Mark and Space to then collect the data.
 ;
-; The initailization function sets the correct divisor to achive this
+; The initialization function sets the correct divisor to achieve this
 ; relative to the system clock.
 ;
-; Within the 'NEC' protocol frames consists of 32 bits sent least-siginificant bit first; so the
+; Within the 'NEC' protocol, frames consists of 32 bits sent least-significant bit first; so the
 ; ISR is configured to shift right.
 ;
 ; The IR detector inverts the signal, so:
 ; Mark = 0
 ; Space = 1
 ;
+; Time base: 1t = 562.5us, bits transmitted LSB first
 ; Data bits:
 ; 0 = 1t Mark + 1t Space (2t)
 ; 1 = 1t Mark + 3t Space (4t)
@@ -29,20 +30,20 @@
 ; From Idle (Spacing)
 ; 1. 9.0ms Mark (16t)
 ; 2. 4.5ms Space (8t)
-; 3. Address - 8 data bits
-; 4. !Address - 8 data bits
+; 3. Address  - 8 data bits or Extended address LS Byte
+; 4. !Address - 8 data bits or Extended address MS Byte (not inverted)
 ; 5. Command  - 8 data bits
 ; 6. !Command - 8 data bits
-; 7. 1t Mark
+; 7. 1t Mark (stop bit)
 ; Back to Idle (Spacing)
 ;
 ; Repeat Indicator
-; (appox 40ms after a full data frame)
+; (108ms frame-to-frame; ~40ms after a full data frame)
 ; 1. 9.0ms Mark (16t)
 ; 2. 2.25ms Space (4t)
-; 3. 1t Mark
+; 3. 1t Mark (stop bit)
 ;
-; For a repeat, we push 0x0001 as an indicator.
+; For a repeat, a 0x0001 is pushed as an indicator.
 ;
 .origin 0
 .define DATA_PKT_LEN            32 - 1                  ; 4 Addr 4!Addr 4Data 4!Data (-1 for read before test)
