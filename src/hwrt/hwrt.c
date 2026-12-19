@@ -90,7 +90,7 @@ static void _handle_hwrt_test(cmt_msg_t* msg) {
 
     uint64_t period = 60;
 
-    if (debug_mode_enabled()) {
+    if (debug_level()) {
         uint64_t now = now_us();
 
         uint64_t last_time = msg->data.ts_us;

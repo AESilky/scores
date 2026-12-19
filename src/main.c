@@ -51,12 +51,12 @@ int main()
 
 
     // Indicate that we are awake
-    if (debug_mode_enabled()) {
+    if (debug_level()) {
         tone_sound_duration(250);
     }
 
     // Uncomment to force starting in Debug Mode
-    //debug_mode_enable(true);
+    //debug_level_set(1);
 
     led_on_off(say_hi);
 
@@ -64,7 +64,7 @@ int main()
     //disp_font_test();
 
     // Initialize the multicore subsystem
-    multicore_modinit(debug_mode_enabled());
+    multicore_modinit(debug_level());
 
     // Initialize the Cooperative Multi-Tasking subsystem
     cmt_modinit();

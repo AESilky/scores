@@ -16,6 +16,13 @@ extern "C" {
 
 #include "app_t.h"
 
+    extern app_definition_t* app_current();
+
+    extern void app_run_setup(cmt_msg_t* msg);
+
+    extern void app_set_current(app_definition_t* app);
+
+    
 /**
  * @brief Starts the APP.
  * @ingroup app

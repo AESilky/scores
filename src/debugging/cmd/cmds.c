@@ -34,11 +34,16 @@ static int _dbcmd(int argc, char** argv, const char* unparsed) {
         return (-1);
     }
     else if (argc > 1) {
-        // Argument is bool (ON/TRUE/YES/1 | <anything-else>) to set flag
-        bool b = bool_from_str(argv[1]);
-        debug_mode_enable(b);
+        // Argument is int level
+        bool success;
+        int l = int_from_str(argv[1], &success);
+        if (!success) {
+            shell_printferr("Invalid integer value\n");
+            return (-2);
+        }
+        debug_level_set(l);
     }
-    shell_printf("Debug: %s\n", (debug_mode_enabled() ? "ON" : "OFF"));
+    shell_printf("Debug: %d\n", debug_level());
 
     return (0);
 }

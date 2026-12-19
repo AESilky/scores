@@ -19,7 +19,7 @@ specific language governing permissions and limitations under the License.
 #include "debug_support.h"
 
 void my_printf(const char *pcFormat, ...) {
-    if (debug_mode_enabled()) {
+    if (debug_level()) {
         char pcBuffer[256] = {0};
         va_list xArgs;
         va_start(xArgs, pcFormat);

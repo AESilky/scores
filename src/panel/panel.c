@@ -57,9 +57,10 @@
 */
 
 #include "panel.h"
-#include "panel_msg_hndlr.h"
 
 #include "board.h"
+#include "cmt_t.h"
+#include "msgpost.h"
 #include "picoutil.h"
 #include "system_defs.h"
 

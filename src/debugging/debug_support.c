@@ -27,7 +27,7 @@
 #endif
 
 volatile uint16_t debugging_flags = 0;
-static bool _debug_mode_enabled = false;
+static int _debug_level;
 
 // DEBUG UART (debug_trace if enabled)
 #define DEBUG_UART_INST         uart0
@@ -73,10 +73,10 @@ void debug_init(debug_init_mode_t mode) {
         bool pressed = debug_sw_pressed();
 #if (DEBUG_MODE != 0)
 // In debug build, set debug flag unless switch pressed
-        debug_mode_enable(!pressed);
+        debug_level_set(pressed ? 0 : 1);
 #else
 // In release build, set debug flag if switch pressed
-        debug_mode_enable(pressed);
+        debug_level_set(pressed ? 1 : 0);
 #endif
         break;
     case DIM_STDIO_TO_USB:
@@ -117,27 +117,27 @@ void debug_init(debug_init_mode_t mode) {
 }
 
 
-bool debug_mode_enabled() {
-    return _debug_mode_enabled;
+int debug_level() {
+    return _debug_level;
 }
 
-bool debug_mode_enable(bool on) {
-    bool temp = _debug_mode_enabled;
-    _debug_mode_enabled = on;
-    if (on != temp && cmt_message_loops_running()) {
+bool debug_level_set(int level) {
+    int temp = _debug_level;
+    _debug_level = level;
+    if (level != temp && cmt_message_loops_running()) {
         cmt_msg_t msg;
         cmt_msg_init(&msg, MSG_DEBUG_CHANGED);
-        msg.data.debug = _debug_mode_enabled;
+        msg.data.debug_level = _debug_level;
         post_core0_nowait(&msg);
         post_core1_nowait(&msg);
     }
-    return (temp != on);
+    return (temp != level); // Indicate if changed
 }
 
 
 
-void debug_printf(const char* format, ...) {
-    if (debug_mode_enabled()) {
+void debug_printf(int level, const char* format, ...) {
+    if (_debug_level >= level) {
         int index = 0;
         va_list xArgs;
         va_start(xArgs, format);

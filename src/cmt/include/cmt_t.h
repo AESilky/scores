@@ -130,7 +130,7 @@ typedef struct valptr_ {
 union MSG_DATA_VALUE_ {
     char c;
     bool bv;
-    bool debug;
+    int debug_level;
     cmt_sleep_data_t cmt_sleep;
     int8_t value8;
     uint8_t value8u;

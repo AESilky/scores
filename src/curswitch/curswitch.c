@@ -220,7 +220,7 @@ void _read_bank_delayed(void* user_data) {
         // Figure out what changed and post messages for the actions.
         cmt_msg_t msg;
         cmt_msg_init(&msg, MSG_SW_ACTION);
-        debug_printf("curswitch:  (%d) => %d\n", bank, sw);
+        debug_printf(1, "curswitch:  (%d) => %d\n", bank, sw);
         for (int i=0; i<CURSW_COUNT; i++) {
             presses[i].bank = 0;
             releases[i].bank = 0;
@@ -237,7 +237,7 @@ void _read_bank_delayed(void* user_data) {
                     releases[i].id = i+1;
                 }
                 char* state = (ss.pressed ? "Pressed" : "Released");
-                debug_printf("curswitch:  Bank: %d  Switch: %d  %s\n", bank, i+1, state);
+                debug_printf(1, "curswitch:  Bank: %d  Switch: %d  %s\n", bank, i+1, state);
             }
         }
         // Post the messages - Releases first.

@@ -11,16 +11,16 @@
  */
 #include "setup.h"
 
+#include "app_t.h"
 #include "board.h"
 #include "config.h"
+#include "debug_support.h"
 #include "display/oled1106_spi/display_oled1106.h"
 #include "rc.h"
 #include "util.h"
 
 #include <stdio.h>
 
-static bool _app_running;
-static setup_callback_fn _cb;
 
 static const char* _items[] = {
     "Line 1",
@@ -28,12 +28,6 @@ static const char* _items[] = {
 };
 
 void _su_exit() {
-    _app_running = false;
-    if (_cb) {
-        setup_callback_fn cb = _cb;
-        _cb = (setup_callback_fn)0;
-        cb();
-    }
 }
 
 void _su_show() {
@@ -44,16 +38,6 @@ void _su_show() {
     }
 }
 
-bool setup_app_run(setup_callback_fn cb) {
-    if (_app_running) {
-        return false;
-    }
-    _cb = cb;
-    _app_running = true;
-    _su_show();
-
-    return true;
-}
 
 void setup_app_rc_action(rc_action_data_t action, bool longpress) {
     // If the RC is collecting a value, then wait for the value...
@@ -129,8 +113,30 @@ void setup_app_switch_action(cursw_bank_t bank, cursw_id_t sw_id, bool pressed, 
     }
 }
 
+static void _app_pause(cmt_msg_t* msg) {
+    debug_printf(2, "Setup - Pause\n");
+}
+static void _app_shutdown(cmt_msg_t* msg) {
+    debug_printf(2, "Setup - Shutdown\n");
+}
+static void _app_start(cmt_msg_t* msg) {
+    debug_printf(2, "Setup - Start\n");
+    _su_show();
+}
+static app_definition_t _app_def = {
+    APP_SETUP,
+    NULL, // on_rc_action
+    NULL, // on_rc_longpress
+    NULL, // on_rc_value
+    NULL, // on_sw_action
+    NULL, // on_sw_longpress
+    _app_pause,
+    _app_shutdown,
+    _app_start
+};
+app_definition_t* setup_app_get() {
+    return &_app_def;
+}
 
 void setup_module_init(void) {
-    _app_running = false;
-    _cb = NULL;
 }
