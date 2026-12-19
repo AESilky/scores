@@ -20,7 +20,7 @@ extern char o1106_full_screen_text[DISP_CHAR_LINES * DISP_CHAR_COLS];
 
 /** @brief Bit to OR in to invert a character (display black char on white background) */
 #define DISP_CHAR_INVERT_BIT 0x80
-/** @brief Mask to AND with a character to remove intert (display white char on black background) */
+/** @brief Mask to AND with a character to remove invert (display white char on black background) */
 #define DISP_CHAR_NORMAL_MASK 0x7F
 
 /** @brief Clear the text screen

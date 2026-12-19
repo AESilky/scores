@@ -14,6 +14,8 @@ specific language governing permissions and limitations under the License.
 
 #pragma once
 
+#include "picoutil.h"
+
 #include <stdbool.h>
 //
 // Pico includes

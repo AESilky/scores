@@ -193,9 +193,9 @@ int board_init() {
     //    User Input Switch is shared with IR-B (works whether IR or Switch Banks)
 
     // Check the user input switch to see if it's pressed during startup.
-    //  If yes, set 'debug_mode_enabled'
+    //  If yes, set 'debug_level'
     if (user_switch_pressed()) {
-        debug_mode_enable(true);
+        debug_level_set(1);
     }
 
     // Initialize the display
@@ -287,7 +287,7 @@ void _tone_sound_duration_c(void *user_data) {
     tone_on(false);
 }
 void tone_sound_duration(int ms) {
-    debug_printf("tone_sound_duration(%d)\n", ms);
+    debug_printf(2, "tone_sound_duration(%d)\n", ms);
     tone_on(true);
     if (!cmt_message_loop_0_running()) {
         sleep_ms(ms);

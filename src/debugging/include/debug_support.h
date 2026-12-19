@@ -69,22 +69,22 @@ extern void debug_init(debug_init_mode_t mode);
 
 
 /**
- * @brief Board level debug flag that can be changed by code.
+ * @brief Board debug level that can be changed by code.
  * @ingroup debug
  *
- * @return Debug flag state
+ * @return Debug level (larger is more output)
  */
-extern bool debug_mode_enabled();
+extern int debug_level();
 
 /**
- * @brief Set the state of the board level debug flag.
+ * @brief Set the level of the board debug.
  *        If changed, MSG_DEBUG_CHG will be posted if the message system is initialized.
  * @ingroup debug
  *
- * @param debug The new state
- * @return true If the state changed.
+ * @param debug The new level
+ * @return true If the level changed.
  */
-extern bool debug_mode_enable(bool debug);
+extern bool debug_level_set(int debug);
 
 /**
  * @brief Initialize the functionality of a debug enable/disable switch.
@@ -112,8 +112,14 @@ extern bool debug_sw_pressed();
  */
 extern void nondb_gpio_init();
 
-/** @brief Printf like function that is controlled by the debug enabled flag */
-extern void debug_printf(const char* format, ...) __attribute__((format(_printf_, 1, 2)));
+/** 
+ * @brief Printf like function that is controlled by the debug enabled flag 
+ * 
+ * @param level The debug level required for this to print
+ * @param format printf-like format string
+ * @param ... variable arguments used based on `format`
+ */
+extern void debug_printf(int level, const char* format, ...) __attribute__((format(_printf_, 1, 2)));
 
 #ifdef __cplusplus
 }

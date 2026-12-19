@@ -23,6 +23,7 @@
     #include "rc/cmd/cmds.h"
 #endif
 #include "hwrt_t.h"
+#include "msgpost.h"
 #include "picoutil.h"
 #include "cmt.h"
 #include "dskops.h"
@@ -59,6 +60,9 @@ static void _handle_housekeeping(cmt_msg_t* msg);
 //
 int ERRORNO;    // Primarily used by the Shell and Shell Commands. Globally available error number.
 
+static app_definition_t* _app_current;  // The active application
+static app_definition_t* _app_hold;     // Application interrupted by Setup
+
 // ====================================================================
 // Interrupt (irq) handler functions
 // ====================================================================
@@ -71,7 +75,7 @@ int ERRORNO;    // Primarily used by the Shell and Shell Commands. Globally avai
 
 static void _display_proc_status(void* data) {
     // Output the current state
-    if (debug_mode_enabled()) {
+    if (debug_level()) {
         cmt_sm_counts_t smwc = scheduled_msgs_waiting();
         for (int i = 0; i < 2; i++) {
             proc_status_accum_t psa;
@@ -79,7 +83,7 @@ static void _display_proc_status(void* data) {
             // Display the proc status...
             _show_psa(&psa, i);
         }
-        debug_printf("Scheduled messages: %d\n", smwc.total);
+        debug_printf(4, "Scheduled messages: %d\n", smwc.total);
     }
     // Do 'other' status
     // Output status every 16 seconds
@@ -118,7 +122,7 @@ static void _show_psa(proc_status_accum_t* psa, int corenum) {
     int msg_id = psa->msg_longest;
     long msg_t = psa->t_msg_longest;
     int interrupt_status = psa->interrupt_status;
-    debug_printf("Core %d: Active:% 3.2f%% (%ld%s)\t Msgs:%d\t LongMsgID:%02X (%ldus)\t IntFlags:%08x\n",
+    debug_printf(4, "Core %d: Active:% 3.2f%% (%ld%s)\t Msgs:%d\t LongMsgID:%02X (%ldus)\t IntFlags:%08x\n",
         corenum, busy, active, ts, retrieved, msg_id, msg_t, interrupt_status);
 }
 
@@ -127,6 +131,39 @@ static void _show_psa(proc_status_accum_t* psa, int corenum) {
 // Public Functions
 // ############################################################################
 //
+app_definition_t* app_current() {
+    return _app_current;
+}
+
+void app_run_setup(cmt_msg_t* msg) {
+    if (_app_current && _app_current->id != APP_SETUP) {
+        cmt_msg_t msg_pause;
+        msg_pause.data.bv = true;
+        _app_current->pause(&msg_pause);
+    }
+    else {
+        _app_hold = _app_current;
+        _app_current = setup_app_get();
+        if (_app_current) {
+            _app_current->start(msg);
+        }
+    }
+}
+
+void app_set_current(app_definition_t* app) {
+    if (_app_current && app != _app_current) {
+        cmt_msg_t msg;
+        cmt_exec1_init(&msg, _app_current->shutdown);
+        post_core1(&msg);
+    }
+    _app_current = app;
+    if (app) {
+        cmt_msg_t msg;
+        cmt_exec1_init(&msg, app->start);
+        post_core1(&msg);
+    }
+}
+
 
 
 // ############################################################################

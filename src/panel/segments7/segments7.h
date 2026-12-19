@@ -56,7 +56,7 @@ extern void dig2_int_b(digsegs_t* buf, uint8_t n);
  * @param buf Pointer to a buffer large enough to hold two digits
  * @param n Unsigned char from 0 to 99
  */
-extern void dig2_int_b(digsegs_t* buf, uint8_t n);
+extern void dig2_int_bb(digsegs_t* buf, uint8_t n);
 
 /**
  * @brief Segments for a two digit from a string.
@@ -67,7 +67,7 @@ extern void dig2_int_b(digsegs_t* buf, uint8_t n);
  * @param s String to take first two characters from
  * @return Number of digits (0,1,2)
  */
-extern int dig2_str(digsegs_t* buf, char* s);
+extern int dig2_str(digsegs_t* buf, const char* s);
 
 
 #ifdef __cplusplus

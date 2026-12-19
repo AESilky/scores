@@ -10,7 +10,7 @@
  * SPDX-License-Identifier: MIT License
  */
 #include "appops.h"
-#include "app_t.h"
+#include "app.h"
 
 #include "board.h"
 #include "cmt.h"
@@ -18,6 +18,8 @@
 
 #include "curswitch.h"
 #include "rc_t.h"
+
+#include "darts_inf.h"
 #include "setup.h"
 #include "sk_app.h"
 
@@ -36,14 +38,11 @@
 
 static volatile bool _modinit_called;
 
-static app_id_t _app_active;
-
 
 // ====================================================================
 // Declarations
 // ====================================================================
 
-void _app_done_setup(void);
 
 // ====================================================================
 // Interrupt (irq) handler functions
@@ -117,17 +116,15 @@ static void _handle_rc_action(cmt_msg_t* msg) {
     bool repeat = msg->data.rc_action.repeat;
     // Don't do anything if it is a repeat. We use the LONGPRESS message for that.
     if (!repeat) {
-        info_printf(false, "Remote: %d\n", code);
-        switch (_app_active) {
-        case APP_SCORES:
-            sk_app_rc_action(action, false);
-            break;
-        case APP_SETUP:
-            setup_app_rc_action(action, false);
-            break;
-        case APP_NONE:
-            // No application active. Nothing to do.
-            break;
+        debug_printf(1, "Remote: %d\n", code);
+        app_definition_t* app = app_current();
+        if(app && app->on_rc_action) {
+            // we are already handling this in a message handler context,
+            // so just call into the app handler
+            app->on_rc_action(msg);
+        }
+        else {
+            debug_printf(3, "No application to handle `rc_action`\n");
         }
     }
 }
@@ -146,24 +143,19 @@ static void _handle_rc_longpress(cmt_msg_t* msg) {
     rc_vcode_t code = action.code;
     bool repeat = msg->data.rc_action.repeat;
     const char* repeatstr = (repeat ? " repeat" : "");
-    info_printf(false, "Remote: %d Long Press%s\n", code, repeatstr);
-    switch (_app_active) {
-    case APP_SCORES:
-        // If this is a LONG-PRESS+REPEAT of the MENU button, enter the Setup App.
-        if (repeat && code == RC_MENU) {
-            if (setup_app_run(_app_done_setup)) {
-                _app_active = APP_SETUP;
-                return;
-            }
+    debug_printf(1, "Remote: %d Long Press%s\n", code, repeatstr);
+    app_definition_t* app = app_current();
+    if (code == RC_MENU) {
+        // If this is a LONG-PRESS of MENU run SETUP
+        if (!(app && app->id == APP_SETUP)) {
+            app_run_setup(msg);
         }
-        sk_app_rc_action(action, true);
-        break;
-    case APP_SETUP:
-        setup_app_rc_action(action, true);
-        break;
-    case APP_NONE:
-        // No application active. Nothing to do.
-        break;
+    }
+    else if (app && app->on_rc_longpress) {
+        app->on_rc_longpress(msg);
+    }
+    else {
+        debug_printf(3, "No application function to handle `rc_longpress`\n");
     }
 }
 
@@ -180,17 +172,13 @@ static void _handle_rc_value_entered(cmt_msg_t* msg) {
     rc_vcode_t code = msg->data.rc_entry.code;
     int value = msg->data.rc_entry.value;
     int divisor = msg->data.rc_entry.divisor;
-    info_printf(false, "Remote value entered: %d  Divisor: %d  Terminator: %d\n", value, divisor, code);
-    switch (_app_active) {
-    case APP_SCORES:
-        sk_app_rc_entry(msg->data.rc_entry);
-        break;
-    case APP_SETUP:
-        setup_app_rc_entry(msg->data.rc_entry);
-        break;
-    case APP_NONE:
-        // No application active. Nothing to do.
-        break;
+    debug_printf(2, "Remote value entered: %d  Divisor: %d  Terminator: %d\n", value, divisor, code);
+    app_definition_t* app = app_current();
+    if (app && app->on_rc_value) {
+        app->on_rc_value(msg);
+    }
+    else {
+        debug_printf(3, "No application function to handle `rc_value`\n");
     }
 }
 
@@ -211,17 +199,13 @@ static void _handle_switch_action(cmt_msg_t* msg) {
     char* state;
     const char* swname = curswitch_shortname_for_swid(sw_id);
     state = (pressed ? "Pressed" : "Released");
-    info_printf(false, "Bank%d %s %s\n", bank, swname, state);
-    switch (_app_active) {
-    case APP_SCORES:
-        sk_app_switch_action(bank, sw_id, pressed, false, false);
-        break;
-    case APP_SETUP:
-        setup_app_switch_action(bank, sw_id, pressed, false, false);
-        break;
-    case APP_NONE:
-        // No application active. Nothing to do.
-        break;
+    debug_printf(1, "Bank%d %s %s\n", bank, swname, state);
+    app_definition_t* app = app_current();
+    if (app && app->on_sw_action) {
+        app->on_sw_action(msg);
+    }
+    else {
+        debug_printf(3, "No application function to handle `sw_action`\n");
     }
 }
 
@@ -240,17 +224,13 @@ static void _handle_switch_longpress(cmt_msg_t* msg) {
     bool repeat = msg->data.cursw_action.repeat;
     const char* swname = curswitch_shortname_for_swid(sw_id);
     const char* repeatstr = (repeat ? " repeat" : "");
-    debug_printf("Bank%d %s Long Press%s\n", bank, swname, repeatstr);
-    switch (_app_active) {
-    case APP_SCORES:
-        sk_app_switch_action(bank, sw_id, true, true, repeat);
-        break;
-    case APP_SETUP:
-        setup_app_switch_action(bank, sw_id, true, true, repeat);
-        break;
-    case APP_NONE:
-        // No application active. Nothing to do.
-        break;
+    debug_printf(1, "Bank%d %s Long Press%s\n", bank, swname, repeatstr);
+    app_definition_t* app = app_current();
+    if (app && app->on_sw_longpress) {
+        app->on_sw_longpress(msg);
+    }
+    else {
+        debug_printf(3, "No application function to handle `sw_longpress`\n");
     }
 }
 
@@ -258,17 +238,6 @@ static void _handle_switch_longpress(cmt_msg_t* msg) {
 // ====================================================================
 // Internal Methods
 // ====================================================================
-
-
-/**
- * @brief Callback for the Setup app when done.
- * @ingroup ui
- */
-void _app_done_setup(void) {
-    _app_active = APP_SCORES;
-    sk_app_refresh();
-}
-
 
 
 // ====================================================================
@@ -284,6 +253,7 @@ void appops_start() {
     //
     // Clear the display and enable user input after 0.8 seconds.
     cmt_run_after_ms(800, _enable_ui, NULL);
+    app_set_current(darts_app_get());
 }
 
 
@@ -295,13 +265,11 @@ void appops_modinit() {
 
     cmt_msg_hdlr_add(MSG_RC_ACTION, _handle_rc_action);
 
-    // Initialize other Application Operation modules.
-    _app_active = APP_NONE;
     // Initialize the Setup functionality
     setup_module_init();
+    // Initialize the Darts app
+    darts_modinit();
     // Initialize the Score Keeper app
     sk_app_module_init();
-    // Start out in the Scorekeeper functionality (switches to Setup at times)
-    _app_active = APP_SCORES;
 }
 

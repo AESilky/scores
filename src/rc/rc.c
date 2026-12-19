@@ -33,7 +33,7 @@
 #define IR_DATA_XOR_ADJ     0xFF00      // Value to XOR with Data to get value (after shift)
 #define IR_ADDR_MASK        0x0000FFFF  // Mask for the Address portion of the IR Frame
 #define IR_ADDR_SHIFT       0           // Number of bits to shift to get Address (after mask)
-#define IR_ADDR_XOR_ADJ     0xFF00      // Value to XOR with Address to get value (after shift)
+#define IR_ADDR_XOR_ADJ     0x0000      // Value to XOR with Address to get value (after shift)
 #define IR_FRAME_SAME_MS_DELTA  10      // Frame from 'other' source less than this time delta
 #define IR_REPEAT_MS_MIN    50          // Minimum time after last for a valid repeat
 #define IR_REPEAT_MS_MAX    150         // Maximum time after last for a valid repeat
@@ -44,36 +44,65 @@ typedef struct _rc_lookup_entry_ {
     rc_vcode_t vcode;
 } rc_lookup_entry_t;
 
-static rc_lookup_entry_t _nec_rc_lookup[] = {
-    {0x08, RC_POWER},
-    {0x0B, RC_INPUT},
-    {0x1C, RC_MOVE_BACK},
-    {0x0F, RC_MENU},
-    {0x1B, RC_MENU_3BAR},
-    {0x1A, RC_EXIT},
-    {0x59, RC_HOME},
-    {0x0A, RC_MUTE},
-    {0x44, RC_ENTER},
-    {0x49, RC_MINUS},
-    {0x02, RC_VOL_UP},
-    {0x03, RC_VOL_DOWN},
-    {0x00, RC_CH_UP},
-    {0x01, RC_CH_DOWN},
-    {0x10, RC_NUM_0},
-    {0x11, RC_NUM_1},
-    {0x12, RC_NUM_2},
-    {0x13, RC_NUM_3},
-    {0x14, RC_NUM_4},
-    {0x15, RC_NUM_5},
-    {0x16, RC_NUM_6},
-    {0x17, RC_NUM_7},
-    {0x18, RC_NUM_8},
-    {0x19, RC_NUM_9},
-    {0x40, RC_CURSOR_UP},
-    {0x41, RC_CURSOR_DOWN},
-    {0x07, RC_CURSOR_LEFT},
-    {0x06, RC_CURSOR_RIGHT},
-    {0xFF, RC_OK},
+/**
+ * @brief NEC Remote Code to VCODE table
+ * @ingroup rc
+ * 
+ * Used to translate NEC codes (specifically for Device 6021 - JASCO Device Code)
+ * 
+ */
+static const rc_lookup_entry_t _nec_rc_lookup[] = {
+    // Power & System
+    { 0x08, RC_POWER },           // Standard LG Power (keep if active on 6021)
+    { 0x0B, RC_INPUT },
+    { 0x43, RC_MENU },
+    { 0xAA, RC_MENU_3BAR },       // HAMBURGER
+    { 0x7C, RC_HOME },
+    { 0x28, RC_EXIT },
+    { 0x09, RC_MUTE },
+
+    // Entry & Edit
+    { 0xFF, RC_ENTER },           // ENTER
+    { 0x44, RC_OK },              // OK
+    { 0x4C, RC_MINUS },           // (-) / EJECT (shared code)
+    { 0x1A, RC_BACK },            // LEFT-ARROW
+    { 0xB1, RC_STOP },            // SQUARE
+
+    // Volume / Channel
+    { 0x02, RC_VOL_UP },          // VOL+
+    { 0x03, RC_VOL_DOWN },        // VOL-
+    { 0x00, RC_CH_UP },           // CH+
+    { 0x01, RC_CH_DOWN },         // CH-
+
+    // Numbers 0–9
+    { 0x10, RC_NUM_0 },
+    { 0x11, RC_NUM_1 },
+    { 0x12, RC_NUM_2 },
+    { 0x13, RC_NUM_3 },
+    { 0x14, RC_NUM_4 },
+    { 0x15, RC_NUM_5 },
+    { 0x16, RC_NUM_6 },
+    { 0x17, RC_NUM_7 },
+    { 0x18, RC_NUM_8 },
+    { 0x19, RC_NUM_9 },
+
+    // Cursor Navigation
+    { 0x40, RC_CURSOR_UP },
+    { 0x41, RC_CURSOR_DOWN },
+    { 0x07, RC_CURSOR_LEFT },
+    { 0x06, RC_CURSOR_RIGHT },
+
+    // Color / Letter Buttons
+    { 0x63, RC_A },               // YELLOW/A
+    { 0x61, RC_B },               // BLUE/B
+    { 0x72, RC_C },               // RED/C
+    { 0x71, RC_D },               // GREEN/D
+
+    // Transport Controls
+    { 0x8F, RC_MOVE_BACK },       // DOUBLE-LEFT-ARROW
+    { 0xB0, RC_PLAY_PAUSE },      // RIGHT-ARROW (Play)
+    { 0xBA, RC_PAUSE },           // DOUBLE-BAR (Pause)
+    { 0x8E, RC_MOVE_FORWARD },    // DOUBLE-RIGHT-ARROW
 };
 
 // /////////////// Data ////////////////
@@ -143,11 +172,11 @@ static void _on_ir_irq() {
 // //////// Internal Functions /////////
 
 static void _code_unused_handler(uint8_t code, bool repeat) {
-    debug_printf("Remote: %0.3d Repeat: %0.1d (unused)\n", code, repeat);
+    debug_printf(2, "Remote: %0.3d Repeat: %0.1d (unused)\n", code, repeat);
 }
 
 static void _code_zero_handler(uint8_t code, bool repeat) {
-    debug_printf("Remote: 000\n");
+    debug_printf(1, "Remote: 000\n");
 }
 
 static void _handle_code(int16_t code) {
@@ -172,10 +201,10 @@ static void _handle_ir_frame(cmt_msg_t* msg) {
     uint16_t addr = frame.addr;
     rc_ir_source_t src = frame.src;
     bool repeat = frame.repeat;
-    if (debug_mode_enabled()) {
+    if (debug_level()) {
         char* ir_src = (src == IR_A ? "A" : "B");
         char* r_str = (repeat ? " Repeat Last" : "");
-        debug_printf("IR-%s: ADDR=%04X DATA=%04X TS=%d%s\n", ir_src, addr, data, ts, r_str);
+        debug_printf(2, "IR-%s: ADDR=%04X DATA=%04X TS=%d%s\n", ir_src, addr, data, ts, r_str);
     }
     // See if it is valid
     rc_ir_frame_t *last = (src == IR_A ? &_ir_frame_a_last : &_ir_frame_b_last);
@@ -191,20 +220,19 @@ static void _handle_ir_frame(cmt_msg_t* msg) {
     }
     else {
         // Valid data frames have the upper and lower bytes the same
-        if (((addr & 0x00FF) != ((addr & 0xFF00) >> 8)) || ((data & 0x00FF) != ((data & 0xFF00) >> 8))) {
-            goto Ir_Frame_Err_Exit;
-        }
-        // The values are okay, see if the address is what we expect
-        if ((addr & 0x00FF) != IR_ADDR_VALUE) {
+        if ((data & 0x00FF) != ((data & 0xFF00) >> 8)) {
             goto Ir_Frame_Err_Exit;
         }
         _ir_frame_copy(last, &frame);
     }
     // If we make it here, all is good. Finally, check to see if this is an A or B that is the same
     //  ('same' is considered to be the same addr and data from the 'other' IR receiver)
-    rc_ir_frame_t *other = (last == &_ir_frame_a_last ? &_ir_frame_b_last : &_ir_frame_a_last);
-    if (last->addr == other->addr && last->data == other->data && last->repeat == other->repeat && (last->ts_ms - other->ts_ms < IR_FRAME_SAME_MS_DELTA)) {
-        // This frame (the 'last' value) is a repeat of the other one, so don't process it.
+    rc_ir_frame_t* other = (last == &_ir_frame_a_last ? &_ir_frame_b_last : &_ir_frame_a_last);
+    int32_t dt = (int32_t)(last->ts_ms - other->ts_ms);
+    if (last->addr == other->addr && last->data == other->data &&
+        last->repeat == other->repeat &&
+        dt > -IR_FRAME_SAME_MS_DELTA && dt < IR_FRAME_SAME_MS_DELTA) {
+        // Duplicate reception from the opposite side of the scoreboard
         return;
     }
     rc_vcode_t vcode = _rc_vcode_from_nec(last->data & 0x00FF);

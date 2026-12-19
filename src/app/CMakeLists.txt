@@ -18,6 +18,7 @@ endif()
 
 
 target_link_libraries(app INTERFACE
+  darts
   dskops
   scorekeeper
   setup
@@ -29,4 +30,5 @@ else()
     target_link_libraries(app INTERFACE shell_stub)
 endif()
 
+add_subdirectory(darts)
 add_subdirectory(scorekeeper)

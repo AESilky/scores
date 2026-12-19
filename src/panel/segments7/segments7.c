@@ -65,7 +65,7 @@ void dig2_int_bb(digsegs_t* buf, uint8_t n) {
     return;
 }
 
-int dig2_str(digsegs_t* buf, char* s) {
+int dig2_str(digsegs_t* buf, const char* s) {
     int converted = 0;
     _clear2digs(buf);
 
