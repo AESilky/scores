@@ -59,7 +59,8 @@
 #include "panel.h"
 
 #include "board.h"
-#include "cmt_t.h"
+#include "cmt.h"
+#include "debug_support.h"
 #include "msgpost.h"
 #include "picoutil.h"
 #include "system_defs.h"
@@ -255,71 +256,87 @@ void panel_blank() {
 }
 
 void panel_A10_set(digsegs_t segments) {
+    debug_printf(2, "PNL-DIGA10: %02X\n", segments);
     _digits_segments[PANEL_DIGIT_A10] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_A1_set(digsegs_t segments) {
+    debug_printf(2, "PNL-DIGA01: %02X\n", segments);
     _digits_segments[PANEL_DIGIT_A1] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_A_set(digsegs_t segments[]) {
+    debug_printf(2, "PNL-DIGA10: %02X\n", segments[0]);
+    debug_printf(2, "PNL-DIGA01: %02X\n", segments[1]);
     _digits_segments[PANEL_DIGIT_A10] = segments[0];
     _digits_segments[PANEL_DIGIT_A1] = segments[1];
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_B10_set(digsegs_t segments) {
+    debug_printf(2, "PNL-DIGB10: %02X\n", segments);
     _digits_segments[PANEL_DIGIT_B10] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_B1_set(digsegs_t segments) {
+    debug_printf(2, "PNL-DIGB01: %02X\n", segments);
     _digits_segments[PANEL_DIGIT_B1] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_B_set(digsegs_t segments[]) {
+    debug_printf(2, "PNL-DIGB10: %02X\n", segments[0]);
+    debug_printf(2, "PNL-DIGB01: %02X\n", segments[1]);
     _digits_segments[PANEL_DIGIT_B10] = segments[0];
     _digits_segments[PANEL_DIGIT_B1] = segments[1];
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_C10_set(digsegs_t segments) {
+    debug_printf(2, "PNL-DIGC10: %02X\n", segments);
     _digits_segments[PANEL_DIGIT_C10] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_C1_set(digsegs_t segments) {
+    debug_printf(2, "PNL-DIGC01: %02X\n", segments);
     _digits_segments[PANEL_DIGIT_C1] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_C_set(digsegs_t segments[]) {
+    debug_printf(2, "PNL-DIGC10: %02X\n", segments[0]);
+    debug_printf(2, "PNL-DIGC01: %02X\n", segments[1]);
     _digits_segments[PANEL_DIGIT_C10] = segments[0];
     _digits_segments[PANEL_DIGIT_C1] = segments[1];
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_IND_set(digsegs_t segments) {
+    debug_printf(2, "PNL-IND: %02X\n", segments);
     _digits_segments[PANEL_INDICATORS] = segments;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_INDA_set(panel_indicator_enable_t indicators) {
+    debug_printf(2, "PNL-INDA: %02X\n", indicators);
     digsegs_t indb = _digits_segments[PANEL_INDICATORS] & INDICATOR_B_MASK;
     _digits_segments[PANEL_INDICATORS] = ((indicators < INDICATOR_A_SHIFT) & INDICATOR_A_MASK) | indb;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_INDB_set(panel_indicator_enable_t indicators) {
+    debug_printf(2, "PNL-INDB: %02X\n", indicators);
     digsegs_t inda = _digits_segments[PANEL_INDICATORS] & INDICATOR_A_MASK;
     _digits_segments[PANEL_INDICATORS] = (indicators & INDICATOR_A_MASK) | inda;
     _segments_changed = true; // If this method is called, we assume the value has changed.
 }
 
 void panel_LinearA_set(linedots_t dots) {
+    debug_printf(2, "LINEAR_A: %08X\n", dots);
     _digits_segments[PANEL_DIGIT_A10]  = (digsegs_t)((dots & LINEAR_01TO08_MASK) >> LINEAR_01TO08_SHIFT);
     _digits_segments[PANEL_DIGIT_A1] = (digsegs_t)((dots & LINEAR_09TO16_MASK) >> LINEAR_09TO16_SHIFT);
     _digits_segments[PANEL_DIGIT_C10] = (digsegs_t)((dots & LINEAR_17TO24_MASK) >> LINEAR_17TO24_SHIFT);
@@ -327,6 +344,7 @@ void panel_LinearA_set(linedots_t dots) {
 }
 
 void panel_LinearB_set(linedots_t dots) {
+    debug_printf(2, "LINEAR_A: %08X\n", dots);
     _digits_segments[PANEL_DIGIT_B10]  = (digsegs_t)((dots & LINEAR_01TO08_MASK) >> LINEAR_01TO08_SHIFT);
     _digits_segments[PANEL_DIGIT_B1] = (digsegs_t)((dots & LINEAR_09TO16_MASK) >> LINEAR_09TO16_SHIFT);
     _digits_segments[PANEL_DIGIT_C1] = (digsegs_t)((dots & LINEAR_17TO24_MASK) >> LINEAR_17TO24_SHIFT);
