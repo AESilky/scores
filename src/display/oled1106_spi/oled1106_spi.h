@@ -25,9 +25,9 @@
 #define OLED_COL_ADDR_HIGHx 0x10    // (0001 xxxx) High column address
 #define OLED_PAGE_ADDRx 0xB0        // (1011 xxxx) Page address
 #define OLED_DISP_START_LINEx 0x40  // (01 xxxxxx) Ram display line for COM0
-#define OLED_SEG_COL_MAPx 0xA0      // A0=Norml A1=Reverse
+#define OLED_SEG_COL_MAPx 0xA1      // A0=Normal A1=Reverse (use with COM_ROW_DIRx to flip)
 #define OLED_MUX_RATIO 0xA8         // Next byte (0-63) is ratio
-#define OLED_COM_ROW_DIRx 0xC0      // (1100 D000) Scan D=0 0-n, D=1 n-0
+#define OLED_COM_ROW_DIRx 0xC8      // (1100 D000) Scan D=0 0-n, D=1 n-0 (use with SEG_COL_MAPx to flip)
 #define OLED_DISP_OFFSET 0xD3       // Next byte (0-63) is offset
 #define OLED_COM_PIN_CFG 0xDA       // Next byte controls common pads
 #define OLED_DISP_CLK_DIV 0xD5      // Next byte controls clock divider (see datasheet)

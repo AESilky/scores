@@ -359,6 +359,7 @@ static void _hwrt_started(cmt_msg_t* msg) {
     panel_type_t panel_type = config_sys()->panel_type;
     panel_module_init(panel_type);
 
+
     // Starting Core-1 will run the `core1_main`.
     start_core1();
 

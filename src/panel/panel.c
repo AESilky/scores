@@ -429,6 +429,15 @@ void panel_module_init(panel_type_t panel_type) {
     };
     uint offset = pio_add_program(_pio_panel, &paneldrv_prog);
 
+    // Initialize the digits control buffer with no segments on and stepping through the enables
+    uint8_t segs = 0;
+    for (int i = 0; i < DIGITS_COUNT; i++) {
+        uint16_t de = (1u << i);
+        uint16_t v = (de << 8) | segs; // Store the digit enable and segments
+        _digits_ctrl_buf[i] = v;
+    }
+    _digits_ctrl_buf[DIGITS_COUNT - 1] = 0x0000; // Zero out the last word for the safety-fill
+
     // Configure state machine to loop over this `out` instruction forever,
     // with autopull enabled.
     for (int i=0; i < PANEL_PIO_GPIO_COUNT; i++) {
@@ -441,15 +450,6 @@ void panel_module_init(panel_type_t panel_type) {
     sm_config_set_clkdiv(&c, 1.0f);
     sm_config_set_out_shift(&c, true, true, PANEL_PIO_GPIO_COUNT);
     pio_sm_init(_pio_panel, PIO_PANEL_DRIVE_SM, offset, &c);
-
-    // Initialize the digits control buffer with no segments on and stepping through the enables
-    uint8_t segs = 0;
-    for (int i = 0; i < DIGITS_COUNT; i++) {
-        uint16_t de = (1u << i);
-        uint16_t v = (de << 8) | segs; // Store the digit enable and segments
-        _digits_ctrl_buf[i] = v;
-    }
-    _digits_ctrl_buf[DIGITS_COUNT - 1] = 0x0000; // Zero out the last word for the safety-fill
 
     _dma_channel_panel = dma_claim_unused_channel(true);
     _dma_channel_control = dma_claim_unused_channel(true);
