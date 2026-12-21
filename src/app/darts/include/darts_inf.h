@@ -5,6 +5,7 @@
  * Application to score 'countdown' 501,401,301... darts.
  *
  * Copyright 2026 AESilky
+ * AI assisted by Google
  *
  * SPDX-License-Identifier: MIT
  */
@@ -13,7 +14,7 @@
 
 #include "app_t.h"
 
-app_definition_t* darts_app_get(void);
+extern app_definition_t* darts_app_get(void);
 
 extern void darts_modinit();
 

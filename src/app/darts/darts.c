@@ -5,6 +5,7 @@
  * Application to score 'countdown' 501,401,301... darts.
  *
  * Copyright 2026 AESilky
+ * AI assisted by Google
  *
  * SPDX-License-Identifier: MIT
  */
@@ -23,6 +24,7 @@
 #include <string.h>
 #include <stdio.h>
 
+#define DARTS_CHECKMARK_CHAR '\x09' // ACK glyph (check-mark) in OLED font
 
 static volatile bool _modinit_called;
 
@@ -30,20 +32,222 @@ static volatile bool _modinit_called;
 static darts_game_t _game;
 static bool _app_initialized = false;
 
-
+// Standard Double-Out checkout routes for scores 2..170 (index = score - 2).
+// NULL entries represent impossible bogey numbers (159, 162, 163, 165, 166, 168, 169).
+// Max string length is 10 chars ("T20,T20,50"), fitting within 14 cols with '\x09' prefix.
+static const char* const _double_out_table[169] = {
+    /*   2 */ "D1",
+    /*   3 */ "1,D1",
+    /*   4 */ "D2",
+    /*   5 */ "1,D2",
+    /*   6 */ "D3",
+    /*   7 */ "3,D2",
+    /*   8 */ "D4",
+    /*   9 */ "1,D4",
+    /*  10 */ "D5",
+    /*  11 */ "3,D4",
+    /*  12 */ "D6",
+    /*  13 */ "5,D4",
+    /*  14 */ "D7",
+    /*  15 */ "7,D4",
+    /*  16 */ "D8",
+    /*  17 */ "1,D8",
+    /*  18 */ "D9",
+    /*  19 */ "3,D8",
+    /*  20 */ "D10",
+    /*  21 */ "5,D8",
+    /*  22 */ "D11",
+    /*  23 */ "7,D8",
+    /*  24 */ "D12",
+    /*  25 */ "9,D8",
+    /*  26 */ "D13",
+    /*  27 */ "11,D8",
+    /*  28 */ "D14",
+    /*  29 */ "13,D8",
+    /*  30 */ "D15",
+    /*  31 */ "15,D8",
+    /*  32 */ "D16",
+    /*  33 */ "1,D16",
+    /*  34 */ "D17",
+    /*  35 */ "3,D16",
+    /*  36 */ "D18",
+    /*  37 */ "5,D16",
+    /*  38 */ "D19",
+    /*  39 */ "7,D16",
+    /*  40 */ "D20",
+    /*  41 */ "9,D16",
+    /*  42 */ "10,D16",
+    /*  43 */ "11,D16",
+    /*  44 */ "12,D16",
+    /*  45 */ "13,D16",
+    /*  46 */ "6,D20",
+    /*  47 */ "7,D20",
+    /*  48 */ "16,D16",
+    /*  49 */ "9,D20",
+    /*  50 */ "50",
+    /*  51 */ "11,D20",
+    /*  52 */ "12,D20",
+    /*  53 */ "13,D20",
+    /*  54 */ "14,D20",
+    /*  55 */ "15,D20",
+    /*  56 */ "16,D20",
+    /*  57 */ "17,D20",
+    /*  58 */ "18,D20",
+    /*  59 */ "19,D20",
+    /*  60 */ "20,D20",
+    /*  61 */ "25,D18",
+    /*  62 */ "T10,D16",
+    /*  63 */ "T13,D12",
+    /*  64 */ "T16,D8",
+    /*  65 */ "25,D20",
+    /*  66 */ "T10,D18",
+    /*  67 */ "T17,D8",
+    /*  68 */ "T20,D4",
+    /*  69 */ "T19,D6",
+    /*  70 */ "T18,D8",
+    /*  71 */ "T13,D16",
+    /*  72 */ "T16,D12",
+    /*  73 */ "T19,D8",
+    /*  74 */ "T14,D16",
+    /*  75 */ "T17,D12",
+    /*  76 */ "T20,D8",
+    /*  77 */ "T19,D10",
+    /*  78 */ "T18,D12",
+    /*  79 */ "T13,D20",
+    /*  80 */ "T20,D10",
+    /*  81 */ "T19,D12",
+    /*  82 */ "50,D16",
+    /*  83 */ "T17,D16",
+    /*  84 */ "T20,D12",
+    /*  85 */ "T15,D20",
+    /*  86 */ "T18,D16",
+    /*  87 */ "T17,D18",
+    /*  88 */ "T16,D20",
+    /*  89 */ "T19,D16",
+    /*  90 */ "T18,D18",
+    /*  91 */ "T17,D20",
+    /*  92 */ "T20,D16",
+    /*  93 */ "T19,D18",
+    /*  94 */ "T18,D20",
+    /*  95 */ "T19,D19",
+    /*  96 */ "T20,D18",
+    /*  97 */ "T19,D20",
+    /*  98 */ "T20,D19",
+    /*  99 */ "T19,10,D16",
+    /* 100 */ "T20,D20",
+    /* 101 */ "T20,9,D16",
+    /* 102 */ "T20,10,D16",
+    /* 103 */ "T20,3,D20",
+    /* 104 */ "T18,50",
+    /* 105 */ "T19,16,D16",
+    /* 106 */ "T20,14,D16",
+    /* 107 */ "T19,50",
+    /* 108 */ "T20,16,D16",
+    /* 109 */ "T20,9,D20",
+    /* 110 */ "T20,50",
+    /* 111 */ "T20,19,D16",
+    /* 112 */ "T20,12,D20",
+    /* 113 */ "T20,13,D20",
+    /* 114 */ "T20,14,D20",
+    /* 115 */ "T20,15,D20",
+    /* 116 */ "T20,16,D20",
+    /* 117 */ "T20,17,D20",
+    /* 118 */ "T20,18,D20",
+    /* 119 */ "T19,T12,D13",
+    /* 120 */ "T20,20,D20",
+    /* 121 */ "T20,T11,D14",
+    /* 122 */ "T18,T18,D7",
+    /* 123 */ "T19,T16,D9",
+    /* 124 */ "T20,T16,D8",
+    /* 125 */ "25,T20,D20",
+    /* 126 */ "T19,T19,D6",
+    /* 127 */ "T20,T17,D8",
+    /* 128 */ "T18,T14,D16",
+    /* 129 */ "T19,T16,D12",
+    /* 130 */ "T20,T20,D5",
+    /* 131 */ "T20,T13,D16",
+    /* 132 */ "T20,T16,D12",
+    /* 133 */ "T20,T19,D8",
+    /* 134 */ "T20,T14,D16",
+    /* 135 */ "T20,T17,D12",
+    /* 136 */ "T20,T20,D8",
+    /* 137 */ "T20,T19,D10",
+    /* 138 */ "T20,T18,D12",
+    /* 139 */ "T19,T14,D20",
+    /* 140 */ "T20,T20,D10",
+    /* 141 */ "T20,T19,D12",
+    /* 142 */ "T20,T14,50",
+    /* 143 */ "T20,T17,D16",
+    /* 144 */ "T20,T20,D12",
+    /* 145 */ "T20,T15,D20",
+    /* 146 */ "T20,T18,D16",
+    /* 147 */ "T20,T17,D18",
+    /* 148 */ "T20,T16,D20",
+    /* 149 */ "T20,T19,D16",
+    /* 150 */ "T20,T18,D18",
+    /* 151 */ "T20,T17,D20",
+    /* 152 */ "T20,T20,D16",
+    /* 153 */ "T20,T19,D18",
+    /* 154 */ "T20,T18,D20",
+    /* 155 */ "T20,T19,D19",
+    /* 156 */ "T20,T20,D18",
+    /* 157 */ "T20,T19,D20",
+    /* 158 */ "T20,T20,D19",
+    /* 159 */ NULL,
+    /* 160 */ "T20,T20,D20",
+    /* 161 */ "T20,T17,50",
+    /* 162 */ NULL,
+    /* 163 */ NULL,
+    /* 164 */ "T20,T18,50",
+    /* 165 */ NULL,
+    /* 166 */ NULL,
+    /* 167 */ "T20,T19,50",
+    /* 168 */ NULL,
+    /* 169 */ NULL,
+    /* 170 */ "T20,T20,50"
+};
 
 static void _darts_render_all(const darts_game_t* g);
 static panel_indicator_enable_t _hundreds_to_ind(uint16_t score);
 static void _render_player_panel(uint8_t player_idx, uint16_t score);
 
 
-/*
-2. Core Dart Entry & Turn Logging (darts.c)
+static const char* _darts_get_checkout(const darts_game_t* g) {
+    if (!g->double_out) {
+        return NULL;
+    }
+    if (g->ui_state != DARTS_STATE_IDLE &&
+        g->ui_state != DARTS_STATE_ENTERING &&
+        g->ui_state != DARTS_STATE_NEXT_DART &&
+        g->ui_state != DARTS_STATE_ERROR) {
+        return NULL;
+    }
 
-A. Committing a Dart (ENTER, VOL+, VOL-, CH+, CH-, or OK)
-When a multiplier (2x or 3x) is pressed after entering digits, it passes mult = 2 or 3 directly
- to _darts_commit_dart() and commits immediately:
-*/
+    const darts_player_t* p = &g->players[g->cur_player];
+    if (!p->opened || p->score < 2 || p->score > 170) {
+        return NULL;
+    }
+
+    const char* route = _double_out_table[p->score - 2];
+    if (route == NULL) {
+        return NULL;
+    }
+
+    // Count darts required by counting commas + 1
+    uint8_t darts_needed = 1;
+    for (const char* c = route; *c != '\0'; c++) {
+        if (*c == ',') {
+            darts_needed++;
+        }
+    }
+
+    uint8_t darts_left = DARTS_PER_TURN - g->dart_idx;
+    if (darts_needed > darts_left) {
+        return NULL;
+    }
+
+    return route;
+}
 
 static void _darts_clear_entry(darts_game_t* g) {
     g->entry_digits = 0;
@@ -75,6 +279,7 @@ static void _darts_advance_player(darts_game_t* g) {
     g->cur_player ^= 1; // Toggle 0 <-> 1
     g->dart_idx = 0;
     g->players[g->cur_player].turn_start_score = g->players[g->cur_player].score;
+    g->players[g->cur_player].turn_start_opened = g->players[g->cur_player].opened;
     _darts_clear_entry(g);
     g->ui_state = DARTS_STATE_IDLE;
 }
@@ -174,19 +379,21 @@ B. Game Configuration (HAMBURGER -> 5|4|3|2|1 -> 2|1 -> 2|1)
 • Step 1 (1 or 2): 2 = Double-In ON, 1 = Straight-In (center display shows O- for Double-Out).
 • Step 2 (1 or 2): 2 = Double-Out ON, 1 = Straight-Out. Immediately resets both players to the new starting score and clears turn logs.
 */
-static void _darts_reset_game(darts_game_t* g, uint16_t start_score, bool di, bool dout) {
+static void _darts_reset_game(darts_game_t* g, uint16_t start_score, bool di, bool dout, uint8_t first_player) {
     g->start_score = start_score;
     g->double_in = di;
     g->double_out = dout;
-    g->cur_player = 0;
+    g->first_player = first_player & 1u;
+    g->cur_player = g->first_player;
     g->dart_idx = 0;
+    g->hist_count = 0;
     _darts_clear_entry(g);
 
     for (uint8_t i = 0; i < DARTS_NUM_PLAYERS; i++) {
         g->players[i].score = start_score;
         g->players[i].turn_start_score = start_score;
         g->players[i].opened = !di;
-        g->hist_count = 0;
+        g->players[i].turn_start_opened = !di;
     }
     g->ui_state = DARTS_STATE_IDLE;
 }
@@ -256,15 +463,15 @@ static void _darts_handle_setup(darts_game_t* g, rc_vcode_t vcode) {
         g->setup_step = 1;
     }
     else if (g->setup_step == 1 && (d == 1 || d == 2)) {
-     // 2 = Double-In, 1 = Straight-In
+        // 2 = Double-In, 1 = Straight-In
         g->setup_di = (d == 2);
         g->setup_step = 2;
     }
     else if (g->setup_step == 2 && (d == 1 || d == 2)) {
-     // 2 = Double-Out, 1 = Straight-Out
+        // 2 = Double-Out, 1 = Straight-Out
         bool setup_do = (d == 2);
         uint16_t start_pts = (g->setup_hundreds * 100) + 1;
-        _darts_reset_game(g, start_pts, g->setup_di, setup_do);
+        _darts_reset_game(g, start_pts, g->setup_di, setup_do, 0);
     }
 }
 
@@ -291,7 +498,14 @@ static void _darts_undo_last(darts_game_t* g) {
         return;
     }
 
-    // 3. Roll back the last committed dart in the active turn (dart_idx 1 or 2)
+    // 3. If a win just occurred, pop the winning turn log entry and fall through to roll back the final dart
+    if (g->ui_state == DARTS_STATE_WIN) {
+        if (g->hist_count > 0 && g->history[g->hist_count - 1].player_idx == g->cur_player) {
+            g->hist_count--;
+        }
+    }
+
+    // 4. Roll back the last committed dart in the active turn (dart_idx 1, 2, or 3)
     if (g->dart_idx > 0) {
         g->dart_idx--;
 
@@ -335,9 +549,43 @@ static void _darts_on_rc_action(darts_game_t* g, rc_vcode_t vcode, bool repeat) 
         return;
     }
 
-    // Handle Undo (RC_BACK) before BUST auto-advance so user can undo a bust
+    // Handle Undo (RC_BACK) before BUST/WIN so user can undo a bust or accidental win
     if (vcode == RC_BACK) {
         _darts_undo_last(g);
+        _darts_render_all(g);
+        return;
+    }
+
+    // Handle WIN state: rematch with same rules, or allow setup/score override
+    if (g->ui_state == DARTS_STATE_WIN) {
+        switch (vcode) {
+        case RC_ENTER:
+        case RC_OK:
+            // Start rematch keeping exact settings and alternating who throws first
+            _darts_reset_game(g, g->start_score, g->double_in, g->double_out, g->first_player ^ 1u);
+            break;
+
+        case RC_A:
+        case RC_B:
+            // Start rematch with P1 (A) or P2 (B) throwing first
+            _darts_reset_game(g, g->start_score, g->double_in, g->double_out, (vcode == RC_A) ? 0 : 1);
+            break;
+
+        case RC_INPUT:
+            g->set_target_player = 0xFF;
+            g->set_score_val = 0;
+            g->set_score_digits = 0;
+            g->ui_state = DARTS_STATE_SET_SCORE;
+            break;
+
+        case RC_MENU_3BAR:
+            g->setup_step = 0;
+            g->ui_state = DARTS_STATE_SETUP;
+            break;
+
+        default:
+            break;
+        }
         _darts_render_all(g);
         return;
     }
@@ -412,6 +660,7 @@ static void _darts_on_rc_action(darts_game_t* g, rc_vcode_t vcode, bool repeat) 
         g->cur_player = target;
         g->dart_idx = 0;
         g->players[target].turn_start_score = g->players[target].score;
+        g->players[target].turn_start_opened = g->players[target].opened;
         _darts_clear_entry(g);
         g->ui_state = DARTS_STATE_IDLE;
         break;
@@ -467,16 +716,6 @@ static void _darts_format_turn_str(const darts_turn_log_t* turn, char* buf, size
     if (pos < buf_len) buf[pos] = '\0';
 }
 
-
-/*
-Center 2-Digit 7-Segment Prompts for New Modes
-
-• Normal Play: P1 / P2 (idle), 0..25 (typing digits), d2 / d3 (next dart), Er (invalid), bU (bust), Wn (win).
-• INPUT Mode: P- (pick player 1/2) \(\rightarrow \) S1/S2 (type score) \(\rightarrow \) last 2 digits of typed score.
-• HAMBURGER Mode: H- (hundreds 1..5) \(\rightarrow \) I- (Double-In 1/2) \(\rightarrow \) O- (Double-Out 1/2).
-*/
-
-// Renders the front 7-segment displays (scores + center status) and rear OLED
 static panel_indicator_enable_t _hundreds_to_ind(uint16_t score) {
     uint8_t h = (uint8_t)(score / 100u);
     switch (h) {
@@ -537,7 +776,7 @@ static void _render_oled(const darts_game_t* g, const char* center_txt) {
         }
     }
     else {
-     // Normal play: P1 score (left), 2-char center status/digits (middle), P2 score (right)
+        // Normal play: P1 score (left), 2-char center status/digits (middle), P2 score (right)
         char left[8], right[8];
         snprintf(left, sizeof(left), "%s%u", (g->cur_player == 0) ? "*" : "", g->players[0].score);
         snprintf(right, sizeof(right), "%s%u", (g->cur_player == 1) ? "*" : "", g->players[1].score);
@@ -557,8 +796,24 @@ static void _render_oled(const darts_game_t* g, const char* center_txt) {
     }
     disp_string(0, 0, line, true, false);
 
-    // Rows 1..5 (0-based): Shared chronological turn log + live in-progress turn
-    const uint8_t max_rows = DISP_CHAR_LINES - 1; // 5 rows (Rows 1..5)
+    // Determine optional Row 5 footer (Win rematch prompt or Double-Out checkout hint)
+    char row5_buf[DISP_CHAR_COLS + 1];
+    bool has_row5 = false;
+
+    if (g->ui_state == DARTS_STATE_WIN) {
+        snprintf(row5_buf, sizeof(row5_buf), "WIN! OK=AGAIN");
+        has_row5 = true;
+    }
+    else {
+        const char* checkout = _darts_get_checkout(g);
+        if (checkout != NULL) {
+            snprintf(row5_buf, sizeof(row5_buf), "%c%s", DARTS_CHECKMARK_CHAR, checkout);
+            has_row5 = true;
+        }
+    }
+
+    // Rows 1..5 (or 1..4 when Row 5 holds checkout/win hint): Shared chronological turn log
+    const uint8_t max_rows = (DISP_CHAR_LINES - 1) - (has_row5 ? 1 : 0);
     bool has_live_turn = (g->dart_idx > 0 &&
         g->ui_state != DARTS_STATE_BUST &&
         g->ui_state != DARTS_STATE_WIN);
@@ -578,7 +833,7 @@ static void _render_oled(const darts_game_t* g, const char* center_txt) {
     uint8_t start_idx = (total_items > max_rows) ? (total_items - max_rows) : 0;
 
     for (uint8_t idx = start_idx; idx < total_items; idx++) {
-        uint16_t row = 1 + (idx - start_idx); // Rows 1..5
+        uint16_t row = 1 + (idx - start_idx); // Rows 1..5 (or 1..4)
         const darts_turn_log_t* entry = (idx < g->hist_count) ? &g->history[idx] : &live_turn;
 
         _darts_format_turn_str(entry, turn_buf, sizeof(turn_buf));
@@ -589,6 +844,15 @@ static void _render_oled(const darts_game_t* g, const char* center_txt) {
             col = (len < DISP_CHAR_COLS) ? (uint16_t)(DISP_CHAR_COLS - len) : 0;
         }
         disp_string(row, col, turn_buf, false, false);
+    }
+
+    if (has_row5) {
+        uint16_t col = 0;
+        if (g->cur_player == 1) {
+            size_t len = strlen(row5_buf);
+            col = (len < DISP_CHAR_COLS) ? (uint16_t)(DISP_CHAR_COLS - len) : 0;
+        }
+        disp_string(DISP_CHAR_LINES - 1, col, row5_buf, false, false);
     }
 
     disp_paint();
@@ -690,8 +954,8 @@ static void _app_start(cmt_msg_t* msg) {
     (void)msg;
     debug_printf(2, "Darts - Start\n");
     if (!_app_initialized) {
-        // Default: 301, Straight-In (false), Double-Out (true)
-        _darts_reset_game(&_game, 301, false, true);
+        // Default: 301, Straight-In (false), Double-Out (true), P1 starts (0)
+        _darts_reset_game(&_game, 301, false, true, 0);
         _app_initialized = true;
     }
     _darts_render_all(&_game);
@@ -713,12 +977,9 @@ app_definition_t* darts_app_get(void) {
     return &_app_def;
 }
 
-
 void darts_modinit() {
     if (_modinit_called) {
         board_panic("!!! darts_modinit: Called more than once !!!");
     }
     _modinit_called = true;
-
 }
-

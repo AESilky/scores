@@ -10,5 +10,8 @@ target_include_directories(darts INTERFACE
 )
 
 target_link_libraries(darts INTERFACE
+    display
+    score_panel
+    segments7
     pico_stdlib
 )

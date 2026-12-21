@@ -5,6 +5,7 @@
  * Application to score 'countdown' 501,401,301... darts.
  *
  * Copyright 2026 AESilky
+ * AI assisted by Google
  *
  * SPDX-License-Identifier: MIT
  */
@@ -60,6 +61,7 @@ typedef struct {
     darts_ui_state_t ui_state;
 
     darts_player_t   players[DARTS_NUM_PLAYERS];
+    uint8_t          first_player;      // 0 (P1) or 1 (P2) who threw first this leg
     uint8_t          cur_player;        // 0 (P1) or 1 (P2)
     uint8_t          dart_idx;          // 0, 1, or 2
 
